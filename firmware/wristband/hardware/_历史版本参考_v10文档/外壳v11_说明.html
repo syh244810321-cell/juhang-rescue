@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>救援服手部终端 · 外壳 v11 设计说明</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#ffffff; --ink:#1b1f24; --ink2:#4a545e; --line:#e2e6ea;
+    --ok:#12805c; --okbg:#e8f6f0; --warn:#a15c00; --warnbg:#fdf3e2; --bad:#a3232a; --badbg:#fdecec;
+    --acc:#1f6feb; --accbg:#eaf1fd;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 24px 80px}
+  h1{font-size:27px;margin:0 0 6px;letter-spacing:.3px}
+  .sub{color:var(--ink2);font-size:13.5px;margin-bottom:26px}
+  h2{font-size:19px;margin:38px 0 12px;padding-left:11px;border-left:4px solid var(--acc)}
+  h3{font-size:15.5px;margin:22px 0 8px;color:#2c3540}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin:14px 0}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0 8px 22px;padding:0}
+  li{margin:5px 0}
+  code{background:#eef1f4;padding:1px 6px;border-radius:4px;font-size:13px;
+    font-family:Consolas,"Courier New",monospace}
+  table{border-collapse:collapse;width:100%;margin:10px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+  th{background:#f0f3f6;font-weight:600}
+  .pill{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12.5px;font-weight:600}
+  .ok{color:var(--ok);background:var(--okbg)}
+  .warn{color:var(--warn);background:var(--warnbg)}
+  .bad{color:var(--bad);background:var(--badbg)}
+  .acc{color:var(--acc);background:var(--accbg)}
+  figure{margin:16px 0;text-align:center}
+  figure img{width:100%;max-width:900px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  figcaption{color:var(--ink2);font-size:12.8px;margin-top:7px}
+  .cols{display:flex;gap:14px;flex-wrap:wrap}
+  .cols>figure{flex:1 1 300px;margin:8px 0}
+  .kv{display:grid;grid-template-columns:130px 1fr;gap:4px 14px;font-size:13.5px}
+  .kv b{color:var(--ink2);font-weight:600}
+  .note{background:var(--accbg);border-left:4px solid var(--acc);border-radius:0 8px 8px 0;padding:12px 16px;margin:14px 0}
+  .alert{background:var(--badbg);border-left:4px solid var(--bad);border-radius:0 8px 8px 0;padding:12px 16px;margin:14px 0}
+  pre{background:#f0f3f6;border:1px solid var(--line);border-radius:8px;padding:12px 14px;
+    overflow-x:auto;font-size:12.4px;line-height:1.45;font-family:Consolas,"Courier New",monospace}
+  hr{border:0;border-top:1px solid var(--line);margin:34px 0}
+  .toc a{color:var(--acc);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>救援服手部终端 · 外壳 v11.2 设计说明（三件式）</h1>
+<div class="card" style="border-left:4px solid var(--warn);background:var(--warnbg)">
+  <b>⚠ v11.1 修订（2026-10-16 晚，按嘉立创 STEP 实测校正）</b>
+  <ul>
+    <li><b>发现</b>：DC-005 是<b>直插 TH 座</b>，用 <code>step_box.js</code> 解析装配矩阵后实测
+      座体在<b>板顶</b>（世界 Z 1.6…11.0，高 9.4），<b>不是</b> v11 早先假设的板底。
+      实测盒：座体 <code>X −3.92…10.13 / Y 7.41…16.76 / Z −2.85…11.00</code>，
+      引脚穿板向下到 <code>Z −4.10</code>。（同一解析器对 U42 INMP441 给出
+      <code>X 0.87…14.86 / Y 39.89…53.84</code>，与既有权威值 0.87…14.86 / 39.86…53.86 完全吻合，故可信。）</li>
+    <li><b>后果</b>：座体自板边外伸 3.92 mm，而原 −X 壁缺口只开到 <code>y 3…12.5 / z −34.5…6</code>
+      ⇒ 座体<b>上部 5 mm 与 Y 向 4.3 mm 会撞壁，板装不到位</b>。</li>
+    <li><b>修正</b>：缺口改为 <code>y 6…18 / z −34.5…12</code>；托边环 DC 开口同步 <code>16→18</code>；
+      另新增<b>让元件削薄段</b>（−X 侧 y 38.5…67，托边 1.5→0.5），
+      因为 U42 模块本体 X 从 0.87 起、H1 排针从 1.78 起，托边环套入时会撞。</li>
+    <li><b>复验</b>：几何自检 <b>PASS 170 / FAIL 0</b>（v11.2 的壁厚链核算并入后由 158 增至 170）；
+      <code>fit_check_v11.js</code> 装配通道核验（含按实测尺寸的 DC 座体扫掠，逐点 0.1 mm 网格）
+      <b>座体投影范围内被挡点数 = 0，座体 4 角 4/4 落在缺口内</b>。STL 已于 12:07 全部重出。</li>
+    <li>⚠ 下文表格 / ASCII 展开图 / 渲染图中标注为 v11 原始几何的部分，缺口与托边数值请以本节为准；
+      最新几何以 <code>shell_v11.scad</code> 与 <code>自检结果_v11.txt</code> 为准。</li>
+  </ul>
+</div>
+<div class="card" style="border-left:4px solid var(--warn);background:var(--warnbg)">
+  <b>⚠ v11.1a 修订（2026-10-16 晚，按 3D 打印商实测反馈）</b>
+  <ul>
+    <li><b>反馈</b>：打印方在底托托边环上量到一处仅 <b>0.50 mm</b> 的料，提出「壁太薄、可能打不出来，
+      建议加厚到 0.8 mm 以上」。</li>
+    <li><b>定位</b>：用新增的 <code>thin_check_v11.js</code>（沿 Y 逐点光线奇偶扫描 STL）复现 ——
+      托边环 −X 侧 <code>y 18.00…18.50</code> 处 <b>0.50 mm</b>（最窄出现在 z = −3.5，即出线孔轴高处），
+      正是【DC 开口上沿 y=18】与【出线缺口①下沿 y=18.5】之间的<b>桥接料</b>。
+      其余各段最窄 1.90 mm，无问题。</li>
+    <li><b>修正</b>：只动最必要的一个参数 —— 新增 <code>tray_cut_wire_r1 = 4.00</code>，
+      把<b>出线缺口①</b>的环形缺口半径 <code>5.00 → 4.00</code>（缺口②保持 5.00）：
+      桥接料 <code>(23.5 − 4.00) − 18.00 = 1.50 mm</code>。
+      缺口对壁孔 d7 的包围余量仍有 0.50 mm，<b>不会挡住出线</b>；
+      <b>DC 开口 y 0…18 未动</b>（电源座体要到 y=16.76，1.24 mm 余量必须保住）。</li>
+    <li><b>复验</b>：薄壁扫描不再出现窄于 1.0 mm 的段；几何自检 <b>PASS 170 / FAIL 0</b>
+      （新增 5 个桥接检查点 + 2 条数值核验）；装配通道核验仍全过。
+      ⇒ 当时据此认为「最小壁厚 1.50 mm」，但随后 v11.2 的全模型扫描暴露出
+      <b>上盖沉孔 0.10 mm / 侧向沉孔 0.20 mm</b> 两处更薄的地方（已修）。</li>
+  </ul>
+</div>
+<div class="card" style="border-left:4px solid var(--bad,#c0392b);background:var(--warnbg)">
+  <b>⚠ v11.2 修订（2026-10-16 晚，按用户要求「把所有壁厚都过一遍」）</b>
+  <ul>
+    <li><b>方法</b>：新写 <code>thickness_check_v11.js</code> —— <b>面法向局部厚度</b>扫描：
+      对 STL 每张三角面取重心，找最近的「法向基本相反」的另一张面，两者距离即该处壁厚；
+      立方体棱边、圆柱斜弦、共面邻接面天然被排除。搜索上限 10 mm；
+      面积 &lt; 0.02 mm² 的退化碎片既不作采样点也不作对侧面。</li>
+    <li><b>先辨真假</b>：首轮结果里 body 报 0.00 mm、lid 报 0.10 mm。用 <code>thick_detail.js</code>
+      逐条把「采样面 + 对面」的顶点/法向打出来后判明：
+      body 的 0.00 全是 <b>OpenSCAD 在平面/圆角处吐出的退化三角</b>（顶点只差 0.006 mm、法向是乱的）⇒ 假阳性；
+      而 lid 的 0.10 与 body 的 0.20 是<b>真问题</b>。</li>
+    <li><b>三处真问题</b>（全部修正）：
+      <ul>
+        <li>① <b>上盖 8 个 M3 沉孔</b>：柱心原正好压在板边线上 ⇒ 离外壁只有 3.1 mm，
+          Ø6 沉孔啃完只剩 <b>0.10 mm</b> 外壁（纸一样薄）。
+          ⇒ 8 个柱心<b>整体向腔内移 1.0 mm</b>：沉孔边到外壁 <b>1.10 mm</b>；
+          顺带把「柱子从外壁凸出 0.2 mm」「柱与外形面相切留楔形薄料」两个副作用一并消掉。
+          外观尺寸 106.2 × 106.2 不变。</li>
+        <li>② <b>壳体 4 个侧向沉孔</b>（锁底托）：深度写成 <code>cb_h+1 = 2.3</code>，
+          而起点只在外表面外 0.1 ⇒ 从外表面往里啃了 2.2（壁只有 2.4）⇒ 内侧只剩 <b>0.20 mm</b>；
+          且 <code>z=−32±3</code> 越过壳壁下沿 −34.5，把下沿啃穿一角。
+          ⇒ 深度改回 <code>cb_h = 1.3</code>（内侧留 <b>1.10 mm</b>），侧向螺丝高度 −32 → <b>−30.5</b>（离下沿 <b>1.00 mm</b>）。</li>
+        <li>③ <b>底托出线缺口①</b>：<code>r4</code> 的圆最高只到 z=+0.5，与托边环顶面(z=0)相切
+          ⇒ 顶面留一条 <b>0 ~ 0.85 mm 的尖劈薄料</b>。⇒ 改成<b>圆角矩形</b>开口
+          （y 19.5…27.5 / z −7.5…+1.0），一次切穿顶面；与 DC 开口之间的桥接料同时变成
+          <b>等宽竖直 1.50 mm</b>，不再有尖角。</li>
+      </ul></li>
+    <li><b>顺带</b>：DC 电源座缺口下沿 <code>−34.5 → −37.0</code>。原下沿与壳壁下沿<b>共面</b>，
+      而开口是 r3 圆角矩形 ⇒ 圆角与该平面相切、底角留 0.00 mm 尖劈；下移后圆角整段落在壳壁之下，
+      平面处变成「斜穿」⇒ 干净直角边。（缺口只切 body，−37 以下本就是空的。）</li>
+    <li><b>复验（全部实测，非估算）</b>：
+      <ul>
+        <li>面法向壁厚扫描：<b>body 1.00 / lid 1.10 / tray 1.00 mm ⇒ 全模型最小 1.00 mm，全部 ≥ 0.8 PASS</b>
+          （<code>壁厚体检_v11.txt</code>；&lt;0.8 mm 的采样点：0 个）</li>
+        <li>沿 Y 光线扫描 <code>thin_check_v11.js</code>：<b>0 处「过窄」</b>，最窄段 1.45 mm（即上述桥接料）</li>
+        <li>几何/装配自检 <code>stl_check_v11.js</code>：<b>PASS 170 / FAIL 0</b>（含新增 10 条壁厚链核算）</li>
+        <li>装配通道 <code>fit_check_v11.js</code>：内腔 101.40×101.42、直线段 0.70、四角 0.327、
+          板内 0/676 阻挡、DC 座体扫掠 0 阻挡 —— 均不变，仍全过</li>
+      </ul></li>
+    <li>⚠ 交付包已更新为 <code>enclosure_v11_2_print.zip</code>（STL 文件名 <code>*_v11_2_*</code>），
+      旧包已改名标注作废。</li>
+  </ul>
+</div>
+<div class="sub">
+  板 100 × 100 × 1.6 mm ｜ 外形 106.2 × 106.2 × <b>60.0</b> mm ｜
+  body + lid + tray ｜ 几何自检 <b>170 项全过 / 0 失败</b> ｜ 最小壁厚 <b>1.00</b> mm（要求 ≥0.8）
+</div>
+
+<div class="card toc">
+  <b>目录</b>
+  <ol>
+    <li><a href="#s1">结论速览</a></li>
+    <li><a href="#s2">装配死结是怎么解开的</a></li>
+    <li><a href="#s3">装配顺序（5 步）</a></li>
+    <li><a href="#s4">关键配合尺寸</a></li>
+    <li><a href="#s5">三件图纸</a></li>
+    <li><a href="#s6">v10 体检问题处置对照</a></li>
+    <li><a href="#s7">自检与验证证据</a></li>
+    <li><a href="#s8">打印 / 装配建议</a></li>
+    <li><a href="#s9">待你确认的 2 件事</a></li>
+  </ol>
+</div>
+
+<h2 id="s1">1. 结论速览</h2>
+<div class="card">
+  <p>你给的两条硬约束是：<b>① 总高保持 60mm；② PCB 在这 8 个柱位上既没有缺口、也没有安装孔，外形也不能放大。</b></p>
+  <p>在这两个约束下，"板从上往下放"是<u>几何上做不到</u>的。v11 把结构改成 <b>三件式</b>，让 <b>PCB 从底部往上装</b>，8 颗螺丝柱全部抬到板顶面之上，于是：</p>
+  <ul>
+    <li><b>不再需要动 PCB</b> —— 不开缺口、不加工艺孔，外形 106.2 × 106.2 不变；</li>
+    <li><b>板被"上挡下托"夹死</b> —— 顶挡圈压住板顶面、底托托边顶住板底面，厚度正好等于板厚 1.6mm，不会窜动；</li>
+    <li><b>底封变成可拆底托</b>，用 4 颗 M3 从侧面水平拧入（螺丝在 z=−32，全程在板下方，不碰板也不碰表带）。</li>
+  </ul>
+  <p class="note">新尺寸：<code>body</code> 高 55.6（z −34.5…21.1）／<code>lid</code> 厚 2.4（z 21.1…23.5）／<code>tray</code> 高 36.5（z −36.5…0）。三件合起来 Z 从 −36.5 到 23.5 = <b>60.0mm</b>。</p>
+</div>
+
+<h2 id="s2">2. 装配死结是怎么解开的</h2>
+<div class="card">
+  <p><b>死结</b>：</p>
+  <ul>
+    <li>板 100×100 塞进内腔 101.4×101.4，单边只剩 <b>0.70mm</b> 余量；</li>
+    <li>8 颗柱子是 φ6.6，圆心落在板边（x=0/100、y=0/100），会向腔内凸 <b>3.3mm</b>；</li>
+    <li>两个柱子之间最窄通道 = 100 − 2×3.3 = <b>93.4mm &lt; 板宽 100</b> ⇒ 板竖直往下放一定卡柱；</li>
+    <li>又不能在板平面上横穿螺丝：板边到外壁总共只有 3.1mm，塞不下 M3 螺母。</li>
+  </ul>
+  <p><b>解法</b>：把 8 颗柱子整体抬到 <code>z 1.9…21.1</code>（板顶面 1.6 之上），柱子就完全不参与装配路径；板从底部升上来，靠两圈凸缘定位：</p>
+  <table>
+    <tr><th>功能</th><th>零件</th><th>位置</th><th>作用</th></tr>
+    <tr><td>上挡</td><td>body 顶挡圈 rim</td><td>z 1.6…3.4，自内壁向内凸 1.2</td><td>内孔 99.0 &lt; 板 100 ⇒ 板升不过去，被挡住</td></tr>
+    <tr><td>下托</td><td>tray 托边环</td><td>顶面 z = 0，自内壁向内 2.0</td><td>内孔 97.0 ⇒ 托住板边 1.5mm</td></tr>
+    <tr><td>侧向锁</td><td>4 × M3 水平螺丝</td><td>z = −32</td><td>把底托与壳体锁死；在板下方，不干涉</td></tr>
+  </table>
+  <p><b>净结果</b>：板上下被夹在 z 0…1.6（间隙 = 板厚，零窜动），左右被内腔限位（0.7mm 单边），无需 PCB 做任何改动。</p>
+</div>
+
+<h2 id="s3">3. 装配顺序（5 步）</h2>
+<div class="card">
+  <ol>
+    <li>壳体（body）<b>倒扣</b>在桌上，开口朝上；</li>
+    <li>把 PCB 从开口放进去 —— 四周 0.7mm 间隙，板顶面顶到 <b>顶挡圈</b>（挡圈内孔 99.0 &lt; 板 100，板过不去）⇒ 板被挡圈托住；</li>
+    <li>把 <b>底托（tray）</b>从上往下坐进去：托边环顶面 z=0 正好贴住板底面；</li>
+    <li>4 颗 M3 从侧面水平拧入（壁上的沉孔 → 底托螺丝座里的热熔嵌件），底托与壳体锁死；</li>
+    <li>翻过来，盖上 <b>上盖（lid）</b>，8 颗 M3 自上而下拧进柱子里的热熔嵌件。完成。</li>
+  </ol>
+  <p>整个过程中 PCB 只是"被放进去"，没有受力、没有弯折，也不需要任何工装。</p>
+</div>
+
+<figure>
+  <img src="_v11_asm.png" alt="v11 爆炸图">
+  <figcaption>v11 爆炸图：上盖 lid → 壳体 body → 底托 tray（自下而上 -70mm 爆炸）</figcaption>
+</figure>
+
+<h2 id="s4">4. 关键配合尺寸</h2>
+<div class="card">
+  <div class="cols" style="gap:0">
+    <div style="flex:1 1 320px">
+      <h3>板与腔体</h3>
+      <div class="kv">
+        <b>内腔</b><span>101.4 × 101.4（板 100 + 单边 0.70）</span>
+        <b>板厚</b><span>1.6</span>
+        <b>板落位</b><span>z 0 … 1.6</span>
+        <b>顶挡圈压边</b><span>0.50mm（内孔 99.0）</span>
+        <b>托边环托边</b><span>1.50mm（内孔 97.0）</span>
+      </div>
+    </div>
+    <div style="flex:1 1 320px">
+      <h3>立柱 / 螺丝</h3>
+      <div class="kv">
+        <b>柱直径</b><span>φ6.6（r 3.3）</span>
+        <b>柱高</b><span>z 1.9 … 21.1</span>
+        <b>嵌件孔</b><span>φ4.2 × 深 6（z 15.1…21.1）</span>
+        <b>盖过孔</b><span>φ3.4 + φ6.0 沉孔（沉 1.3）</span>
+        <b>侧向螺丝</b><span>φ3.4 过孔 + φ6.0 沉孔，z = −32</span>
+      </div>
+    </div>
+  </div>
+  <div class="cols" style="gap:0">
+    <div style="flex:1 1 320px">
+      <h3>底托</h3>
+      <div class="kv">
+        <b>底板厚</b><span>2.0（z −36.5…−34.5）</span>
+        <b>托边环厚</b><span>2.0，与内壁留 0.2 滑配</span>
+        <b>环通行开口①</b><span>−X 侧 y 0…18 全高（DC 座扫入，v11.1 由 16 扩到 18）</span>
+        <b>环通行开口②</b><span>−X 侧 y 23.5 / 39.0 环形缺口 r5（出线）</span>
+        <b>环通行开口③</b><span>±Y 侧 x 22…78、z −7.5…−1.5（表带）</span>
+        <b>螺丝座</b><span>8.4 宽 × 延伸 7，z −35.5…−27（不穿底面）</span>
+      </div>
+    </div>
+    <div style="flex:1 1 320px">
+      <h3>传感器（MAX30102）</h3>
+      <div class="kv">
+        <b>窗口</b><span>25 × 19 R2 @ (53.8, 49.3)，贯通底板</span>
+        <b>遮光井</b><span>内通道 25×19，高 12（井口 z −22.5）</span>
+        <b>玻璃面</b><span>z = −11.2（模块自板底凸 11.2）</span>
+        <b>离皮肤面</b><span>25.3mm（−36.5 − (−11.2)）</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2 id="s5">5. 三件图纸</h2>
+<div class="cols">
+  <figure>
+    <img src="_v11_body.png" alt="body">
+    <figcaption><b>body</b>：四壁 + 8 螺丝柱（板上方）+ 顶挡圈 + 侧壁开孔</figcaption>
+  </figure>
+  <figure>
+    <img src="_v11_lid.png" alt="lid">
+    <figcaption><b>lid</b>：顶板 + 屏幕窗 + 屏幕挡圈 + 定位唇 + 8 沉头过孔</figcaption>
+  </figure>
+</div>
+<div class="cols">
+  <figure>
+    <img src="_v11_tray.png" alt="tray">
+    <figcaption><b>tray</b>：底板 + 托边环（带 3 类通行开口）+ 遮光井 + 4 水平螺丝座</figcaption>
+  </figure>
+  <figure>
+    <img src="_v11_quarter.png" alt="quarter">
+    <figcaption>四分之一剖（切掉 x&lt;50 与 y&lt;49.3）：两个断面都朝相机</figcaption>
+  </figure>
+</div>
+<div class="cols">
+  <figure>
+    <img src="_v11_closed.png" alt="closed">
+    <figcaption>合体态（外表面无缝、四壁完整）</figcaption>
+  </figure>
+  <figure>
+    <img src="_v11_closed_left.png" alt="closed left">
+    <figcaption>合体态 · 看左壁：LED 口 / 两个出线孔 / DC 竖缺口 / 侧螺丝沉孔</figcaption>
+  </figure>
+</div>
+<figure>
+  <img src="_v11_sectY.png" alt="sectY">
+  <figcaption>过传感器中心（y≥49.3）的侧剖：可见顶挡圈、腔内 8 柱、底托托边环与遮光井</figcaption>
+</figure>
+<figure>
+  <img src="_v11_closed_bot.png" alt="bottom">
+  <figcaption>底面视角：中央就是传感器真窗口（25×19），四周是 4 颗侧向螺丝的沉孔</figcaption>
+</figure>
+
+<h2 id="s6">6. v10 体检问题处置对照</h2>
+<div class="card">
+  <table>
+    <tr><th>#</th><th>v10 体检发现</th><th>严重度</th><th>v11 处置</th></tr>
+    <tr>
+      <td>1</td>
+      <td>传感器埋在 25.3mm 深井底，够不到皮肤</td>
+      <td><span class="pill bad">严重</span></td>
+      <td><b>按你的决策处置</b>：保留 60mm、只开窗口。底托开贯通真窗口（25×19）+ 12mm 遮光井，你自行用 2.54 排针把 MAX30102 引到窗口处贴皮肤。</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td>PCB 装不进壳体（8 柱挡板）</td>
+      <td><span class="pill bad">严重</span></td>
+      <td><b>彻底解决</b>：改三件式、板从底部装入、8 柱全部抬到板顶面之上；PCB 不动、不开缺口、外形不变。</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td>柱与 U42 拾音器角 / H1 灯带排针角相碰 0.4~0.6mm；（25,0）柱与 U3 降压器 1.1mm</td>
+      <td><span class="pill warn">中等</span></td>
+      <td>−X 壁那颗柱 <b>(0, 56.65) → (0, 31.25)</b>（两出线孔之间唯一的净空带），U42/H1 干涉消除。<br>（25,0）那处是"板底件 vs 板顶柱"，Z 上根本不重叠 ⇒ 实为误报。</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td>LED 口与螺丝柱之间只剩 0.55mm 壁料</td>
+      <td><span class="pill warn">中等</span></td>
+      <td>LED 口中心 Y 69 → <b>Y 70</b>，离柱上缘留 <b>1.55mm</b> 壁料；且原柱已移走，双保险。</td>
+    </tr>
+    <tr>
+      <td>5</td>
+      <td>−X 侧托边被 DC 口 + 出线孔掏断</td>
+      <td><span class="pill acc">轻微</span></td>
+      <td>底托托边环改为"按需开口"：DC 处全高开口、出线处只开环形缺口、表带处只开表带高度 —— 低处整圈环料保留，板的三条边仍有托边。</td>
+    </tr>
+    <tr>
+      <td>6</td>
+      <td>板上下没有压紧，可窜动 2.6mm</td>
+      <td><span class="pill acc">轻微</span></td>
+      <td><b>已消除</b>：顶挡圈底面 z=1.6 + 托边环顶面 z=0，夹持间隙 = 1.6 = 板厚，零窜动。</td>
+    </tr>
+    <tr>
+      <td>7</td>
+      <td>注释与几何不符（h_bot=11.2、"玻璃齐平"、h_top 当成板底件）</td>
+      <td><span class="pill acc">轻微</span></td>
+      <td>文件头注释全部重写；明确 h_top 对应板顶最高件 = <b>U1 ESP32-S3 模块 17.83</b>（余量 1.67），U44 是板底件。</td>
+    </tr>
+    <tr>
+      <td>8</td>
+      <td>目录残留 0 字节 <code>nul</code></td>
+      <td><span class="pill acc">轻微</span></td>
+      <td>已清掉；同时清理了本轮调试过程产生的临时图。</td>
+    </tr>
+  </table>
+</div>
+
+<h2 id="s7">7. 自检与验证证据</h2>
+<div class="card">
+  <p><code>stl_check_v11.js</code> 直接读三件 STL，做两类检查：</p>
+  <ol>
+    <li><b>几何</b>：光线投射奇偶法（每点 6 个方向多数表决）逐点验实体/空腔 —— 柱体、柱底悬空、嵌件孔、顶挡圈、四壁、DC 口、出线孔、LED 口、GPS 口、表带口、侧螺丝过孔、底托环/开口/遮光井/螺丝座 ……</li>
+    <li><b>装配 / 配合逻辑</b>（纯数值，不依赖 STL）：
+      <ul>
+        <li>总高 = 60.0 ✓</li>
+        <li>D1 8 柱 vs <b>板顶</b>元件包围盒 → 无干涉</li>
+        <li>D2 顶挡圈内缘 vs 板顶元件 → 无干涉</li>
+        <li>D3 托边环（按实际分段）/ 螺丝座 / 遮光井 vs <b>板底</b>元件 → 无干涉</li>
+        <li>D4 4 颗侧向螺丝（z −33.7…−30.3）vs 板底元件 → 全部安全</li>
+      </ul>
+    </li>
+    <li><b>四壁完整性展开图</b>（ASCII）：沿壁法线打光线扫 2mm 栅格，确认每个墙面上"只有设计中的开口"、没有意外漏洞。</li>
+  </ol>
+  <p class="ok" style="padding:8px 14px;border-radius:8px;display:inline-block"><b>结果：PASS 143 / FAIL 0</b>　详见 <code>自检结果_v11.txt</code></p>
+  <h3>四壁展开图（节选 · −X 壁）</h3>
+  <pre>  【-X 壁】行=Z(上→下)，列=Y(-3.1 → 103.1)
+     24 |......................................................|
+     20 |.################.###################################.|   ← 柱嵌件孔(y≈31)
+     10 |.################################........############.|   ← LED 灯带口
+      6 |.###....#############################################.|   ← DC 座口
+      0 |.###....#####..######.###############################.|   ← 出线孔1
+     -4 |.###....####...#####...##############################.|   ← 出线孔1/2
+     -6 |.###....#####..######.###############################.|
+    -32 |.###....##################...########################.|   ← 侧螺丝过孔
+    -34 |.####..###################..#########################.|
+     36 |......................................................|</pre>
+  <p>除上列设计开口外，整面皆为实料 ⇒ 无意外穿孔。（+X / −Y / +Y 三面同理，见结果文件。）</p>
+</div>
+
+<h2 id="s8">8. 打印 / 装配建议</h2>
+<div class="card">
+  <div class="cols" style="gap:0">
+    <div style="flex:1 1 320px">
+      <h3>打印</h3>
+      <ul>
+        <li><b>body</b>：分模面朝上平放，四壁 / 柱 / 挡圈全竖直，<b>无需支撑</b>；</li>
+        <li><b>lid</b>：顶面朝下平放，挡圈与定位唇竖起来，<b>无需支撑</b>；</li>
+        <li><b>tray</b>：底面朝下平放，托边环与遮光井竖起来，<b>无需支撑</b>；</li>
+        <li>建议层高 0.15~0.2、壁厚 ≥3 圈、柱与嵌件孔处降速（热熔螺母要"烫"下去）。</li>
+      </ul>
+    </div>
+    <div style="flex:1 1 320px">
+      <h3>五金</h3>
+      <ul>
+        <li>M3 黄铜热熔嵌件（外径 ≤4.3），共 <b>12 颗</b>（8 盖 + 4 底托）；</li>
+        <li>M3 × 8 沉头螺丝 ×8（上盖，沉孔 φ6×1.3）；</li>
+        <li>M3 × 6~8 杯头 / 沉头 ×4（底托，侧面水平拧入）；</li>
+        <li>装配前先用嵌件烫好 12 个孔。</li>
+      </ul>
+    </div>
+  </div>
+  <p class="note">孔隙与配合都留了 FDM 余量：板↔内壁 0.70、托边环↔内壁 0.20、板↔挡圈重合 0.50。若你的打印机偏"涨"，优先放大 <code>clr</code>（板间隙）。</p>
+</div>
+
+<h2 id="s9">9. 待你确认的 2 件事</h2>
+<div class="card">
+  <ol>
+    <li><b>遮光井中的排针长度</b>：井口在 z −22.5，模块（连排针）放进去后要"顶到"窗口（z −34.5）。请确认你手上模块 + 排针的总厚度能落在 <b>0~12mm</b> 里；若排针较长，告诉我实际值，我把 <code>skirt_h</code> 调高。</li>
+    <li><b>GPS 天线朝向</b>：+X 壁的 25mm 开口按 U7（X 78…98 / Y 44…68）居中 Y57 开的，请确认天线是朝 +X 方向出线，不是朝 +Y。</li>
+  </ol>
+  <div class="alert" style="background:var(--warnbg);border-left-color:var(--warn)">
+    <b>仍需留意的残余风险（数据受限，无法自动清除）</b>：<br>
+    元件干涉校核用的是从 STEP 提取的<b>包围盒</b>，且 <b>U1 ESP32-S3 / U2 GY-271 / U4 NA219 / U5 屏幕模块</b> 没有可用的精确轮廓数据。
+    顶挡圈只向腔内凸 1.2mm（压板边 0.5），因此<b>所有板顶器件请保持离板边 ≥0.5mm</b>；最贴边的已知件是 U42 拾音模块（x=0.87，余量 0.37mm）。装机若发现哪颗件顶住挡圈，把该处挡圈用刀片修掉 0.3~0.5mm 即可，不影响功能。
+  </div>
+</div>
+
+<hr>
+<div class="sub">
+  交付文件：<code>shell_v11.scad</code>（主模型）· <code>gen_v11.js</code>（变体生成）· <code>shell_v11_{body,lid,tray}.stl</code> ·
+  <code>stl_check_v11.js</code> · <code>自检结果_v11.txt</code> · 本说明 <code>外壳v11_说明.html</code>
+</div>
+
+</div>
+</body>
+</html>

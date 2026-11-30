@@ -1,0 +1,23 @@
+# Generated build and preview output: regenerate from source when needed.
+/backend/target/
+/web-admin/node_modules/
+/web-admin/dist/
+/web-admin/.preview-dist/
+/web-admin/dist.bak-*/
+/web-admin/*.log
+/mobile-app/node_modules/
+/mobile-app/unpackage/
+/mobile-app/dist/
+
+# Local environment files may contain API keys, passwords, or device tokens.
+/backend/.env
+/backend/.env.*
+!/backend/.env.example
+/web-admin/.env
+/web-admin/.env.*
+!/web-admin/.env.example
+!/web-admin/.env.aliyun.example
+!/web-admin/.env.local.example
+/mobile-app/.env
+/mobile-app/.env.*
+!/mobile-app/.env.example

@@ -1,0 +1,239 @@
+# -*- coding: utf-8 -*-
+"""Generate offline voice feedback clips for the JuHang helmet.
+
+Calls the local cloud relay TTS (DashScope) for every fixed feedback phrase,
+resamples to 16 kHz mono 16-bit, trims silence, and emits
+firmware/src/voice_clips.cpp + firmware/include/voice_clips.h so the offline
+speakLocal() path can play real speech instead of cue tones.
+
+Usage: python gen_voice_clips.py <out_cpp> <out_h>
+"""
+import json, urllib.request, struct, array, os, re, sys, time
+
+RELAY = "http://127.0.0.1:8787"
+TOKEN = "REPLACE_WITH_PRIVATE_TOKEN"
+TARGET_RATE = 16000
+SILENCE_THRESH = 300
+
+# Exact strings that the firmware passes to speakLocal(). Clips are stored as
+# 8-bit mu-law (halves flash); a 256-entry table decodes them at playback.
+PHRASES = [
+    "头灯已打开",
+    "头灯已关闭",
+    "警示灯已打开",
+    "警示灯已关闭",
+    "开始广播",
+    "还没有录音",
+    "广播已停止",
+    "开始录音，请讲话",
+    "录音已保存",
+    "广播已清除",
+    "即将发送紧急求援，请说确认求援",
+    "紧急求援已发送",
+    "求援已取消",
+    "已确认安全，取消上报",
+    "正在上报跌倒",
+    "即将发送SOS求救",
+    "SOS求救已取消",
+    # Offline fall prompt must be SHORT (was 4.75 s — it ate most of the 8 s
+    # confirmation window and masked the wearer's "安全"). Keep it to ~2 s so
+    # the wearer has time to answer. The online cloud prompt keeps full wording.
+    "疑似跌倒，请说安全或需要帮助",
+]
+
+def tts_wav(text):
+    body = json.dumps({"text": text}).encode("utf-8")
+    req = urllib.request.Request(RELAY + "/api/tts", data=body,
+                                 headers={"Content-Type": "application/json",
+                                          "X-Device-Token": TOKEN})
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                d = json.loads(r.read().decode("utf-8"))
+            url = d["audio"]["url"]
+            req2 = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req2, timeout=60) as r2:
+                return r2.read()
+        except Exception as e:
+            if attempt == 2:
+                raise
+            time.sleep(2)
+
+def parse_wav(wav):
+    assert wav[:4] == b"RIFF" and wav[8:12] == b"WAVE"
+    fmt_size = struct.unpack_from("<I", wav, 16)[0]
+    fmt = wav[20:20 + fmt_size]
+    audio_format, channels, rate = struct.unpack_from("<HHI", fmt, 0)
+    bits = struct.unpack_from("<H", fmt, 14)[0]
+    off = 12 + 8 + fmt_size
+    while off + 8 <= len(wav):
+        cid = wav[off:off + 4]
+        csize = struct.unpack_from("<I", wav, off + 4)[0]
+        if cid == b"data":
+            return audio_format, channels, rate, bits, wav[off + 8: off + 8 + csize]
+        off += 8 + csize + (csize & 1)
+    raise ValueError("no data chunk")
+
+def to_mono16(pcm, channels):
+    n = len(pcm) // (2 * channels)
+    a = array.array("h")
+    a.frombytes(pcm[:n * 2 * channels])
+    if channels == 1:
+        return a
+    mono = array.array("h")
+    for i in range(n):
+        s = sum(a[i * channels:(i + 1) * channels]) // channels
+        mono.append(s)
+    return mono
+
+def resample(samples, src_rate):
+    if src_rate == TARGET_RATE:
+        return samples
+    n = int(len(samples) * TARGET_RATE / src_rate)
+    out = array.array("h")
+    for i in range(n):
+        pos = i * src_rate / TARGET_RATE
+        i0 = int(pos)
+        i1 = min(i0 + 1, len(samples) - 1)
+        frac = pos - i0
+        out.append(int(samples[i0] * (1 - frac) + samples[i1] * frac))
+    return out
+
+def trim(samples):
+    start, end = 0, len(samples)
+    while start < end and abs(samples[start]) < SILENCE_THRESH:
+        start += 1
+    while end > start and abs(samples[end - 1]) < SILENCE_THRESH:
+        end -= 1
+    return samples[start:end]
+
+def ulaw_encode(samples):
+    """G.711 mu-law, 8-bit. Sign in bit 7, 3-bit exponent, 4-bit mantissa,
+    final inversion (so 0xFF = silence)."""
+    out = array.array("B")
+    for v in samples:
+        sign = 0x80 if v < 0 else 0
+        if v < 0:
+            v = -v
+        if v > 32635:
+            v = 32635
+        exp = 7
+        while exp > 0 and v < (128 << exp):
+            exp -= 1
+        mant = (v >> (exp + 3)) & 0x0F
+        out.append((sign | (exp << 4) | mant) ^ 0xFF)
+    return out
+
+def ulaw_decode_table():
+    """The 256-entry mu-law -> int16 lookup table, same algorithm as the C side.
+    After un-inverting (t = b ^ 0xFF), bit 7 set means a NEGATIVE original
+    sample, so the multiplier is -1 when the bit is set."""
+    table = []
+    for b in range(256):
+        t = b ^ 0xFF
+        sign = -1 if (t & 0x80) else 1
+        exponent = (t >> 4) & 0x07
+        mantissa = t & 0x0F
+        sample = (((mantissa << 3) + 0x84) << exponent) - 0x84
+        table.append(sign * sample)
+    return table
+
+def emit_cpp(out_cpp, out_h, clips):
+    total_bytes = sum(len(c[1]) for c in clips)
+    total_kb = total_bytes / 1024.0
+    table = ulaw_decode_table()
+    with open(out_h, "w", encoding="utf-8") as f:
+        f.write("""#pragma once
+
+#include <stdint.h>
+
+// Offline voice feedback clips, generated by scripts/gen_voice_clips.py from
+// the local relay TTS. Fixed phrases only; speakLocal() looks one up, decodes
+// the 8-bit mu-law bytes through kUlawTable and plays them, so offline
+// commands give spoken feedback instead of cue tones.
+
+typedef struct {
+  const char *text;
+  const uint8_t *ulaw;  // 16 kHz mono, 8-bit mu-law
+  uint32_t bytes;
+} VoiceClip;
+
+const VoiceClip *find_voice_clip(const char *text);
+
+// 256-entry mu-law -> int16 decode table (see voice_clips.cpp).
+extern const int16_t kUlawTable[256];
+""")
+    with open(out_cpp, "w", encoding="utf-8") as f:
+        f.write("// Generated by scripts/gen_voice_clips.py. Do not edit by hand.\n")
+        f.write("// 16 kHz mono, 8-bit mu-law, trimmed. Total %.1f KB / %d bytes.\n"
+                % (total_kb, total_bytes))
+        f.write('#include "voice_clips.h"\n\n')
+        f.write("#include <string.h>\n\n")
+        f.write("const int16_t kUlawTable[256] = {\n")
+        for j in range(0, 256, 16):
+            f.write("  " + ", ".join(str(v) for v in table[j:j + 16]) + ",\n")
+        f.write("};\n\n")
+        for i, (text, data) in enumerate(clips):
+            f.write("static const uint8_t clip_%02d[%d] = {\n" % (i, len(data)))
+            for j in range(0, len(data), 24):
+                f.write("  " + ", ".join("0x%02x" % v for v in data[j:j + 24]) + ",\n")
+            f.write("};\n\n")
+        f.write("static const VoiceClip k_clips[] = {\n")
+        for i, (text, data) in enumerate(clips):
+            f.write('  {"%s", clip_%02d, %d},\n' % (text, i, len(data)))
+        f.write("};\n\n")
+        f.write("const VoiceClip *find_voice_clip(const char *text) {\n")
+        f.write("  if (!text) return 0;\n")
+        f.write("  for (size_t i = 0; i < sizeof(k_clips) / sizeof(k_clips[0]); ++i) {\n")
+        f.write("    if (strcmp(text, k_clips[i].text) == 0) return &k_clips[i];\n")
+        f.write("  }\n  return 0;\n}\n")
+    return total_kb
+
+def prune_generated_cpp(out_cpp):
+    """Drop clips no longer referenced by PHRASES without calling cloud TTS.
+
+    This is useful when a fixed offline capability (for example discovery
+    reporting) is deliberately retired. It preserves all remaining generated
+    audio verbatim, so a disconnected relay does not force a full re-synthesis.
+    """
+    with open(out_cpp, "r", encoding="utf-8") as f:
+        source = f.read()
+    keep = set(PHRASES)
+    entries = re.findall(r'^  \{"([^"]+)", (clip_\d+), \d+\},$', source,
+                         flags=re.MULTILINE)
+    removed = [(text, clip) for text, clip in entries if text not in keep]
+    for _, clip in removed:
+        source = re.sub(
+            rf'static const uint8_t {re.escape(clip)}\[\d+\] = \{{.*?\n\}};\n\n',
+            '', source, flags=re.DOTALL)
+    source = re.sub(
+        r'^  \{"([^"]+)", clip_\d+, \d+\},\n',
+        lambda match: match.group(0) if match.group(1) in keep else '',
+        source, flags=re.MULTILINE)
+    with open(out_cpp, "w", encoding="utf-8") as f:
+        f.write(source)
+    return [text for text, _ in removed]
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--prune":
+        removed = prune_generated_cpp(sys.argv[2])
+        print("Removed %d retired clips: %s" %
+              (len(removed), ", ".join(removed) if removed else "none"))
+        raise SystemExit(0)
+
+    out_cpp, out_h = sys.argv[1], sys.argv[2]
+    clips = []
+    total_kb = 0
+    for i, text in enumerate(PHRASES):
+        wav = tts_wav(text)
+        fmt, ch, rate, bits, pcm = parse_wav(wav)
+        s = to_mono16(pcm, ch)
+        s = resample(s, rate)
+        s = trim(s)
+        data = ulaw_encode(s)
+        kb = len(data) / 1024.0
+        total_kb += kb
+        clips.append((text, data))
+        print("[%02d/%02d] %s -> %.2fs, %.1f KB (ulaw)" % (i + 1, len(PHRASES), text, len(s) / TARGET_RATE, kb))
+    total = emit_cpp(out_cpp, out_h, clips)
+    print("TOTAL: %.1f KB across %d clips" % (total, len(clips)))

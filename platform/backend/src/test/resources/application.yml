@@ -1,0 +1,27 @@
+server:
+  ssl:
+    enabled: false
+
+spring:
+  task:
+    scheduling:
+      enabled: false
+
+  datasource:
+    url: jdbc:h2:mem:rescue_test;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+
+rescue:
+  mqtt:
+    enabled: false
+  web-login:
+    username: test-admin
+    password: test-password
+    ip-max-failed-attempts: 30
+    ip-window: 1m

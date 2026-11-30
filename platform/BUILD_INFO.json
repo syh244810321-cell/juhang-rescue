@@ -1,0 +1,26 @@
+{
+  "handoff": "team-primary-web-app-handoff-gis-v3.1-20261003",
+  "date": "2026-10-03",
+  "website": "team-primary-final-gis-v3.1-places-camera-20261003",
+  "mobileSource": "team-primary-final-closeout-software-20261002",
+  "mobileManifest": "0.2.0 / 200",
+  "backendTests": 85,
+  "webChecks": [
+    "terrain",
+    "region",
+    "gis",
+    "coordinates",
+    "closeout",
+    "media"
+  ],
+  "productionDemoData": false,
+  "productionDemoAuth": false,
+  "frontendApi": "same-origin /api",
+  "embeddedWebsite": "same as web-admin/dist",
+  "mobileMapKeysRemoved": true,
+  "nativeApkBuilt": false,
+  "physicalDevicesVerified": false,
+  "productionDeploymentPerformed": false,
+  "gisInApp": false,
+  "dependencyNoticeFiles": 123
+}

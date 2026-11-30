@@ -1,0 +1,28 @@
+#pragma once
+
+// Public certificate fetched over the existing SSH trust path on 2026-10-19.
+// It is the explicit trust anchor for the teammate's temporary IP/HTTPS entry.
+// Never replace certificate verification with setInsecure(). Update this public
+// certificate when that entry's certificate changes; no server private key belongs here.
+constexpr char PLATFORM_SERVER_TRUST_PEM[] = R"JH_CERT(
+-----BEGIN CERTIFICATE-----
+MIIDQzCCAiugAwIBAgIUBAP2YuY3cHaUa8pPQV1uUlgx2uEwDQYJKoZIhvcNAQEL
+BQAwGDEWMBQGA1UEAwwNMTIwLjI2LjUyLjE0MTAeFw0yNjEwMTYwMjQxMDNaFw0z
+NjEwMTMwMjQxMDNaMBgxFjAUBgNVBAMMDTEyMC4yNi41Mi4xNDEwggEiMA0GCSqG
+SIb3DQEBAQUAA4IBDwAwggEKAoIBAQDIZcYzl60wpoJn+CGMwKSdRMPFTgPOd8qc
+ixxOrRzuOuaZtZJYlCZYCvMx/2tyt0A8KzVtX/T6hZahmWV6pLLNfOaEsuffqW/p
+crGNtB6XYzhEi5sA0XsAPci6lqJvZJXlRJAcAS4WhrTZiEQbsq7TR+TSJAQFOw4c
+DdUFxPKkUYKyS4aQJk6EAbH/Ole1Xq2OdWmMxk9V8pLbFNa431TFiLCmPStA88Kl
+A61o4hAR2dQYS7jM6TbEs1PAAgogTW2JU+THBr6qJNb2Mar6tw4MLqtWKg+plv7g
+clst2B2fSyrVs3LHeTzLzU0+/kOI+MwePM5AUNAPjFg4esI1DgDBAgMBAAGjgYQw
+gYEwHQYDVR0OBBYEFN4edbdYh4LKpy/E2TpJjSk0uhKXMB8GA1UdIwQYMBaAFN4e
+dbdYh4LKpy/E2TpJjSk0uhKXMA8GA1UdEwEB/wQFMAMBAf8wLgYDVR0RBCcwJYcE
+eBo0jYIdanVoYW5nLjEyMC4yNi41Mi4xNDEuc3NsaXAuaW8wDQYJKoZIhvcNAQEL
+BQADggEBAGV/8srx3DCwoDglrSwJvVCh6taYRBprxwUjp+wimemQ0ak6kQnNRibK
+0H7g/ssb7IELAzTYFhzykaAhEuX8DTiXZxW4j1TlNBCNQf00ZQLsYin5qg3sHVsH
+9CVJeRA/qWRnUal6HMKS81YtX+NzoqYiGlUvIohJDYe0d/iwff0lWCEelAdsG0n+
+V5RLJ3I6FObxZLOKBv2L3z9NzQhI0Qnx6FrtfULyzk1zGaq5bvC1zSSI/E9aFVrY
+A9/gSZoFfq4WNkKPVoz1fW+2VfhUvHpjHTX14aUfxIqjb8fcmoLZ6tHVocn6zoPZ
+VAn8mFRnaDcjrXrk8HLMvRPRsW3qRXQ=
+-----END CERTIFICATE-----
+)JH_CERT";

@@ -1,0 +1,84 @@
+server:
+  port: ${SERVER_PORT:8443}
+  ssl:
+    enabled: ${SERVER_SSL_ENABLED:true}
+    key-store: ${SERVER_SSL_KEYSTORE:keystore.p12}
+    key-store-password: ${SERVER_SSL_KEYSTORE_PASSWORD:}
+    key-store-type: ${SERVER_SSL_KEYSTORE_TYPE:PKCS12}
+    key-alias: ${SERVER_SSL_KEY_ALIAS:rescue}
+https:
+  plain-port: ${SERVER_PLAIN_PORT:8080}
+spring:
+  application:
+    name: rescue-command-backend
+  jackson:
+    time-zone: Asia/Shanghai
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://127.0.0.1:3306/rescue_command?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}
+    driver-class-name: ${SPRING_DATASOURCE_DRIVER_CLASS_NAME:com.mysql.cj.jdbc.Driver}
+    username: ${SPRING_DATASOURCE_USERNAME:rescue}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+rescue:
+  ai:
+    text-model: ${DASHSCOPE_AI_TEXT_MODEL:qwen-plus}
+    vision-model: ${DASHSCOPE_AI_VISION_MODEL:qwen-vl-plus}
+    max-requests-per-minute: ${DASHSCOPE_AI_MAX_REQUESTS_PER_MINUTE:20}
+    max-image-bytes: ${DASHSCOPE_AI_MAX_IMAGE_BYTES:5242880}
+  mqtt:
+    enabled: ${MQTT_ENABLED:false}
+    broker: ${MQTT_BROKER:tcp://127.0.0.1:1883}
+    client-id: rescue-command-backend
+    username: ${MQTT_USERNAME:backend}
+    password: ${MQTT_PASSWORD:}
+  edge-media:
+    device-token: ${EDGE_MEDIA_DEVICE_TOKEN:}
+    max-chunk-bytes: ${EDGE_MEDIA_MAX_CHUNK_BYTES:24576}
+  geofence:
+    entry:
+      exit-hysteresis-meters: 20
+      cooldown-seconds: 30
+  amap:
+    web:
+      key: ${AMAP_WEB_KEY:}
+  camera:
+    storage:
+      directory: ${CAMERA_STORAGE_DIRECTORY:./data/camera}
+  voice:
+    dashscope-api-key: ${DASHSCOPE_API_KEY:}
+    dashscope-api-base-url: ${DASHSCOPE_API_BASE_URL:https://dashscope.aliyuncs.com/api/v1}
+    dashscope-tts-base-url: ${DASHSCOPE_TTS_BASE_URL:https://dashscope.aliyuncs.com/api/v1}
+    tts-model: ${DASHSCOPE_TTS_MODEL:qwen3-tts-flash}
+    tts-voice: ${DASHSCOPE_TTS_VOICE:Cherry}
+    web-tts-voice: ${DASHSCOPE_WEB_TTS_VOICE:Stella}
+    device-token: ${RELAY_DEVICE_TOKEN:}
+    baidu-app-id: ${BAIDU_TTS_APP_ID:}
+    baidu-api-key: ${BAIDU_TTS_API_KEY:}
+    baidu-secret-key: ${BAIDU_TTS_SECRET_KEY:}
+    baidu-tts-per: ${BAIDU_TTS_PER:0}
+    baidu-tts-spd: ${BAIDU_TTS_SPD:5}
+    baidu-tts-pit: ${BAIDU_TTS_PIT:5}
+    baidu-tts-vol: ${BAIDU_TTS_VOL:5}
+    max-history-messages: 6
+    max-question-length: 280
+    max-tts-text-length: 66
+    max-web-tts-text-length: ${DASHSCOPE_WEB_TTS_MAX_TEXT_LENGTH:300}
+    tts-cache-directory: ${TTS_CACHE_DIRECTORY:./data/tts-out}
+  livekit:
+    url: ${LIVEKIT_URL:}
+    api-key: ${LIVEKIT_API_KEY:}
+    api-secret: ${LIVEKIT_API_SECRET:}
+    token-ttl: ${LIVEKIT_TOKEN_TTL:45m}
+  web-login:
+    username: ${RESCUE_WEB_USERNAME:admin}
+    password: ${RESCUE_WEB_PASSWORD:}
+    session-ttl: ${RESCUE_WEB_SESSION_TTL:12h}
+    ip-max-failed-attempts: ${RESCUE_WEB_LOGIN_IP_MAX_FAILED_ATTEMPTS:30}
+    ip-window: ${RESCUE_WEB_LOGIN_IP_WINDOW:1m}

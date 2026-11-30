@@ -1,0 +1,1 @@
+import{U as r,V as t}from"./index-Q8Nre9ZI.js";const n="juhang-rescue-cache:";function c(t,c=null){try{return r(n+t)||c}catch(e){return c}}function e(r,c){try{return t(n+r,c),!0}catch(e){return!1}}export{c as r,e as w};

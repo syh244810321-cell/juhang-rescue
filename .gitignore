@@ -1,0 +1,39 @@
+# Rebuildable output
+**/node_modules/
+**/.pio/
+**/__pycache__/
+**/target/
+**/dist/
+**/build/
+**/unpackage/
+**/.idea/
+**/.vscode/
+**/.hbuilderx/
+*.log
+*.pyc
+*.tmp
+*.bak
+# Local deployment credentials
+.env
+.env.*
+!.env.example
+!.env.template
+**/*_secrets.h
+!**/*_secrets.example.h
+*.pem
+*.key
+*.pfx
+*.p12
+*.jks
+*.keystore
+*.db
+*.sqlite
+*.mv.db
+**/data/camera/
+**/uploads/
+# Historical packages and local vaults
+私密配置*/
+云端原始快照*/
+venv*/
+**/venv*/
+training/raw/

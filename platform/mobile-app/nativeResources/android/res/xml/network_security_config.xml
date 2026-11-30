@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+      base-config 对所有域名生效：
+      - cleartextTrafficPermitted=true：保留 http://192.168.1.3:8080 的 API 调用
+        （manifest.json 的 usesCleartextTraffic 一致），原生层 uni.request 仍可走 http。
+      - trust-anchors 同时信任系统 CA 与「用户安装 CA」，
+        手机装了 rescue.crt（用户 CA）后，WebView 加载自签 https://192.168.1.3:8443 才被接受。
+    -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

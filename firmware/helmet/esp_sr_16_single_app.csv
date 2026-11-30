@@ -1,0 +1,9 @@
+# Name,      Type, SubType, Offset,   Size,     Flags
+# Single 6 MB application slot.  The model and voice-data offsets below must
+# remain unchanged: ESP-SR model upload tooling uses the model offset (0x710000).
+nvs,          data, nvs,       0x9000,   0x5000,
+app0,         app,  factory,   0x10000,  0x600000,
+spiffs,       data, spiffs,    0x610000, 0x100000,
+model,        data, spiffs,    0x710000, 0x5E0000,
+voice_data,   data, fat,       0xCF0000, 0x300000,
+coredump,     data, coredump,  0xFF0000, 0x10000,

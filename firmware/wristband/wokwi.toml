@@ -1,0 +1,4 @@
+[wokwi]
+version = 1
+firmware = '.pio/build/esp32dev/firmware.bin'    # 请根据实际开发板修改路径
+elf = '.pio/build/esp32dev/firmware.elf'

@@ -1,0 +1,7 @@
+{
+  "name": "juhang-mobile",
+  "version": "0.2.0",
+  "description": "炬航移动指挥端 (uni-app Vue3, 本地 H5 调试启用文件)",
+  "dependencies": {},
+  "devDependencies": {}
+}

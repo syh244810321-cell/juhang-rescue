@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>救援服主板电源方案 · 7.4V 2S → 5V / 3.3V</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:36px 20px 72px;background:#F5F6F8;color:#1F2329;
+       font:15px/1.8 "Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+  .wrap{max-width:920px;margin:0 auto}
+  h1{font-size:23px;font-weight:600;margin:0 0 8px}
+  .sub{color:#5B6472;font-size:13px;margin:0 0 26px}
+  .card{background:#fff;border:1px solid #E3E6EA;border-radius:12px;padding:20px 24px;margin-bottom:18px}
+  h2{font-size:16px;font-weight:600;margin:0 0 14px;padding-left:10px;border-left:3px solid #1A56A8}
+  h3{font-size:14px;font-weight:600;margin:18px 0 8px}
+  h4{font-size:13.5px;font-weight:600;margin:14px 0 6px;color:#1A56A8}
+  p{margin:8px 0}
+  ul{margin:8px 0;padding-left:22px}
+  li{margin:5px 0}
+  code{background:#F0F2F5;padding:1px 6px;border-radius:4px;font-family:Consolas,monospace;font-size:13px}
+  .callout{border-left:4px solid #1A56A8;background:#EEF4FC;padding:14px 18px;border-radius:0 8px 8px 0;margin:0 0 18px}
+  .callout.warn{border-color:#C0392B;background:#FCEEEC}
+  .callout.ok{border-color:#2E7D46;background:#EDF7F0}
+  .callout b{font-weight:600}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin:10px 0}
+  th,td{border:1px solid #E3E6EA;padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#F7F8FA;font-weight:600}
+  td.n{white-space:nowrap}
+  .tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:4px;margin-right:6px}
+  .t-req{background:#FCEEEC;color:#A32D2D}
+  .t-opt{background:#FAEEDA;color:#854F0B}
+  .t-ok{background:#EDF7F0;color:#2E7D46}
+  .mono{font-family:Consolas,monospace}
+  .foot{color:#8A929E;font-size:12px;text-align:center;margin-top:28px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>救援服主板电源方案</h1>
+  <p class="sub">7.4V 2S 锂电池 → 5V → 3.3V　|　嘉立创 EDA 画板参考　|　工程：C:\eswork\ESP32-S3</p>
+
+  <div class="callout warn">
+    <b>结论：必须加降压，而且是两级。</b><br>
+    7.4V 标称、满电 8.4V、放电截止 6.0V，这个电压既不能进 ESP32 的 5V 引脚，更不能进触摸屏、传感器、（<b>拆机验证</b>）4G 模块。方案是：<b>7.4V → 5V/3A 同步 BUCK（新增）→ ESP32-S3 开发板板载 LDO 出 3.3V</b>。
+  </div>
+
+  <div class="card">
+    <h2>一、为什么非加不可</h2>
+    <ul>
+      <li><b>耐压对不上</b>：INMP441 麦克风 VDD ≤3.6V、MAX30102 ≤3.6V、QMC5883L/GY-271 3.3V、触摸屏 I²C 电平 3.3V、MAX98357 2.5–5.5V。7.4V 上去当场击穿。</li>
+      <li><b>开发板 LDO 扛不住</b>：AMS1117 虽然能忍到 15V，但 7.4V−3.3V=4.1V 压差全部变热；整机峰值 3A 时功耗超过 12W，芯片直接热关断。</li>
+      <li><b>开发板的 5V 脚是直通的</b>：它只是把输入接到板载 LDO 输入端，等于把整条 7.4V 送到所有挂 <code>+5V</code> 的模块上。</li>
+      <li><b>电池本身没问题</b>：你说这块包标了最大 5A / 37W，带过充 8.4V、过放 6.0V 保护板，放电能力远比我们需要的大，缺的只是降压。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>二、电流预算（决定选几 A 的片子）</h2>
+    <table>
+      <tr><th>5V 侧负载</th><th>典型</th><th>峰值</th><th>说明</th></tr>
+      <tr><td>DX-CT511N 4G/GPS 模块</td><td class="n">0.3A</td><td class="n">~2A</td><td>发射突发，必须就近并大电容</td></tr>
+      <tr><td>MAX98357 功放</td><td class="n">0.15A</td><td class="n">~0.8A</td><td>音量拉满时</td></tr>
+      <tr><td>ESP32-S3（经 5V 脚供电）</td><td class="n">0.15A</td><td class="n">~0.5A</td><td>WiFi 发送 + PSRAM</td></tr>
+      <tr><td>屏背光 + 触摸屏</td><td class="n">0.12A</td><td class="n">0.2A</td><td>亮度 PWM</td></tr>
+      <tr><td>传感器组（心率/罗盘/DHT）</td><td class="n">0.02A</td><td class="n">0.05A</td><td>走 3V3</td></tr>
+      <tr><td><b>合计</b></td><td class="n"><b>~0.75A</b></td><td class="n"><b>~3.5A</b></td><td>折到 7.4V 输入峰值约 <b>2.6A</b>，平均仅 0.5A</td></tr>
+    </table>
+    <p>所以：<b>3A 的 BUCK 是"刚好够"</b>（配合大电容吸收 4G 突发即可）；想留余量、也想少发热，直接上 5A 型号（SY8205 / MP2145 / TPS5450）。<b>千万不要</b>买那种标着"3A"但峰值只有 1.5A 的廉价小板。</p>
+  </div>
+
+  <div class="card">
+    <h2>三、推荐器件（都能在立创商城下单、在嘉立创 EDA 里直接调库贴片）</h2>
+    <table>
+      <tr><th>位号</th><th>器件</th><th>推荐型号 / 立创编号</th><th>封装</th><th>备注</th></tr>
+      <tr><td class="n">U8<br><span class="tag t-req">新增</span></td><td>主降压 DC-DC</td><td>MP2315GJ-Z　<span class="mono">C45889</span><br>备选 MP1584EN-LF-Z　<span class="mono">C15051</span></td><td>TSOT-23-8<br>SOIC-8</td><td>MP2315：4.5–24V 输入、3A 同步整流，效率高发热小，首选。<br>MP1584：4.5–28V、3A 非同步，便宜好焊但损耗略大。</td></tr>
+      <tr><td class="n">U8 备选</td><td>大电流版本</td><td>SY8205 / MP2145 / TPS5450</td><td>SOP-8</td><td>想留 5A 余量时替换</td></tr>
+      <tr><td class="n">L1</td><td>功率电感</td><td>4.7µH 或 6.8µH，饱和电流 ≥4A</td><td>SMMS0630 类</td><td>必须用<b>屏蔽型</b>，开放式会干扰心率/罗盘</td></tr>
+      <tr><td class="n">Cin</td><td>输入电容</td><td>22µF/25V X5R ×2 + 100nF</td><td>1210 / 0603</td><td>紧贴芯片 VIN–GND，回路越短越好</td></tr>
+      <tr><td class="n">Cout</td><td>输出电容</td><td>22µF/16V ×2 + 100µF</td><td>1210</td><td>—</td></tr>
+      <tr><td class="n">C4G</td><td>4G 储能电容</td><td>470–1000µF 低 ESR</td><td>铝聚合物 / 固态</td><td>放在 DX-CT511N 底板的 VIN 脚旁边，这是防掉电重启的关键</td></tr>
+      <tr><td class="n">R1 / R2</td><td>FB 分压（输出 5V）</td><td>R1=52.3k，R2=10k（1% 精度）</td><td>0603</td><td><code>Vout = 0.8 × (1 + R1/R2)</code>；MP2315、MP1584 反馈基准都是 0.8V</td></tr>
+      <tr><td class="n">F1</td><td>保险丝</td><td>3A 自恢复（MF-R300 类）</td><td>插件/贴片</td><td>放电池入口第一个位置</td></tr>
+      <tr><td class="n">Q1</td><td>反接保护</td><td>AO3401A + 10k 上拉 + 12V 稳压管</td><td>SOT-23</td><td>P-MOS 方案压降几乎为 0；图省事可用 SS54，但 2A 时白丢 ~1W</td></tr>
+      <tr><td class="n">SW1</td><td>总开关</td><td>SS-12D00 拨动开关（≥2A）</td><td>—</td><td>也可用带灯自锁按钮</td></tr>
+      <tr><td class="n">RS</td><td>INA219 分流电阻</td><td>0.02Ω 或 0.05Ω / 2W</td><td>2512</td><td class="t-opt">建议改小</td></tr>
+      <tr><td class="n">J1</td><td>电池输入 / 充电口</td><td>沿用 DC-005（配 DC5521 线）</td><td>—</td><td>注意 DC-005 常见额定 2A，输入峰值 2.6A 偏紧；不放心换 XT30 或 DC-022B</td></tr>
+    </table>
+    <div class="callout ok">
+      <b>省事路线（建议先做）：</b>打板前先买一个现成的「<b>7.4V 转 5V 3A 同步降压小板</b>」，配上你手上这块电池飞线跑一遍整机 —— 4G 联网发射 + 功放最大音量 + 屏最亮同时来，用示波器看 5V 是否掉到 4.7V 以下。确认不掉，再把这套参数搬进 PCB。<b>这一步能帮你省一次打样。</b>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>四、原理图上必须回去核对的 5 个点</h2>
+    <table>
+      <tr><th>#</th><th>要核对的内容</th><th>为什么</th></tr>
+      <tr><td class="n">1</td><td><b><code>VCC</code> 这条网到底是 3.3V 还是 5V</b></td><td>原理图里 INMP442(U42)、MAX30102(U43)、GY-271(U2)、触摸屏(U5) 都挂了 <code>VCC</code>。这几个<b>只能 3.3V</b>，请把 <code>VCC</code> 明确成 3V3 网络；<code>+5V</code> 只留给 4G 底板、MAX98357、屏背光。这条不改，上电就烧一片。</td></tr>
+      <tr><td class="n">2</td><td><b>U7 DX-CT511N 是底板型还是裸模组</b></td><td>你的图上是 8 脚（EN/VIN/GND/TX/RX/DTR）、接 <code>+5V</code>，说明是带底板/LDO 的版本，5V 没问题。<br>但如果以后换成<b>裸模组</b>（LCC+LGA，109 脚），它工作电压是 <b>3.3–4.5V、推荐 3.8V</b>，<b>接 5V 会烧</b>，那时需要单独一路 3.8V。买之前务必确认型号后缀。</td></tr>
+      <tr><td class="n">3</td><td>H1「电池转接口」LAIL-PZ2.54-3P 三根线定义</td><td>确认是 B+ / B− / 还是含温度或充电脚，别照着丝印盲接。</td></tr>
+      <tr><td class="n">4</td><td>DC1 是否<b>充电口与放电口共用</b></td><td>你手上这包是 DC5521 单口出，8.4V 充电器也插同一个口 → 充电时 8.4V 会直接落在电池节点上。BUCK 输入范围（6–8.4V）能覆盖，可以承受；但此时 INA219 读到的是"充电器供电 + 给电池充电"的混合电流，符号会乱。要么加一个理想二极管做 ORing，要么接受"边充边用、电量读数在充电时不准"。</td></tr>
+      <tr><td class="n">5</td><td>INA219 的采样位置与分压电阻</td><td>建议：电池 → 保险丝 → 开关 → <b>分流电阻 → INA219 → BUCK</b>。分流电阻原案 0.1Ω 在 2A 时压降 0.2V、耗散 0.4W（3A 时 0.9W），建议换 0.02–0.05Ω/2512；换完记得同步改 <code>battery.cpp</code> 里的 <code>INA_MAX_CURRENT</code>/CAL 常量，否则读数全错。</td></tr>
+    </table>
+    <div class="callout warn">
+      <b>USB 调试时注意倒灌：</b>同步 BUCK 的高边 MOS 体二极管是 SW→VIN 方向。如果电池开关断开、只插 USB 供电，USB 的 5V 会经电感倒灌回 BUCK 输入端。要么调试时把电池那头物理断开，要么在 BUCK 输出串一只 SS54 做 ORing。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>五、PCB 布局要点（按这个画，能少踩一半坑）</h2>
+    <h3>DC-DC 部分</h3>
+    <ul>
+      <li>功率回路最小化：<b>输入电容 → 芯片 VIN/GND → SW → 电感 → 输出电容</b>，环路面积越小 EMI 越小。</li>
+      <li>SW 节点铜皮要短而粗，但面积别放大（它是噪声源）；FB 分压电阻紧贴芯片 FB 脚，走线远离 SW 和电感。</li>
+      <li>芯片底部散热焊盘打 9 个以上 0.3mm 过孔到背面大面积地铜，靠铜皮散热。</li>
+      <li>电感正下方不要走任何信号线，尤其别走 I²C 和 MAX30102 的走线。</li>
+    </ul>
+    <h3>大电流与地</h3>
+    <ul>
+      <li>+5V/2A 走线 ≥40mil（1oz 铜），7.4V 输入侧 ≥60mil 或直接铺铜。</li>
+      <li>功率地（输入/输出电容的地）与信号地<b>单点连接</b>；4G 模块的 GND 单独回到它的储能电容地。</li>
+    </ul>
+    <h3>敏感器件隔离</h3>
+    <ul>
+      <li>MAX30102（模拟）远离电感、4G 天线，靠近人体一侧不要铺大面积铜。</li>
+      <li>触摸屏 I²C（GPIO18/16）和传感器 I²C（GPIO20/21）走线尽量短、平行包地，别横穿 DC-DC 区域。</li>
+      <li>4G 天线区净空：模块天线边缘留 ≥5mm 无铜无走线，模块下方铺地并密集打地孔。</li>
+      <li>INMP441 的 L/R 脚必须明确拉低或拉高，不能悬空（你工程里功放 SD 悬空导致永远静音，就是同类问题）。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>六、上电前的检查顺序</h2>
+    <ol>
+      <li>先只焊电源部分（保险丝、开关、反接保护、BUCK、指示灯），<b>不插 ESP32 和任何模块</b>。</li>
+      <li>接 7.4V，量 5V 输出：空载、接 5Ω/5W 假负载（约 1A）两种状态都要在 4.9–5.1V。</li>
+      <li>再把电压调到 8.4V（模拟满电）和 6.0V（模拟快没电），确认 5V 仍然稳。</li>
+      <li>确认无误后，插 ESP32 开发板 → 量 3V3 轨 → 再逐个插模块，每插一个量一次电流，异常立刻断电。</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>七、已购现成降压模块评估（DC-DC 3A · ¥4.47）</h2>
+    <div class="callout ok">
+      <b>结论：可以用来做原型验证，也建议先这么干；但"3A"和"最低输入 7V"这两个标称都要自己实测。</b>
+    </div>
+    <div class="callout warn">
+      <b>⚠️ 看实物照片更正一处：你这块带"可调电位器"，不是固定 5V 版。</b>丝印写着"顺时针降压、逆时针升压"。所以本节下面"固定版、没有电位器 → 不会漂"这条判定<b>不成立</b>。<br>
+      <b>必做</b>：上电后先调压到 5.00V 再碰 ESP32（步骤见第十节第 9 小节）；调压电位器是碳膜微调型，<b>调好后用指甲油或热熔胶点一下固定</b> —— 穿戴设备会振动，旋钮自己转一点就可能把 5V 变成 6V+。
+    </div>
+    <p>从商品描述（28V–24V–9V–7V 转 5V、小体积、3A）判断，多半是 <b>MP1584EN</b> 方案的成品板，也可能换成 MP2307。两者对你的场景都合适：</p>
+    <table>
+      <tr><th>要看的指标</th><th>你的需求</th><th>这类模块的实际情况</th><th>判定</th></tr>
+      <tr><td>输入范围</td><td class="n">6.0–8.4V</td><td>MP1584 是 4.5–28V；MP2307 是 4.75–23V</td><td class="t-ok">够（但要实测，见下）</td></tr>
+      <tr><td>输出</td><td class="n">5V 固定</td><td>看实物：<b>你这块是可调版</b>，必须自己调到 5.00V 并固定旋钮</td><td class="t-req">调压 + 锁死</td></tr>
+      <tr><td>持续电流</td><td class="n">平均 0.75A</td><td>标称 3A 是峰值；持续一般 1.5–2A 就需要散热</td><td class="t-ok">平均够用</td></tr>
+      <tr><td>峰值电流</td><td class="n">5V 侧 ~3.5A</td><td>超出模块能力，靠电容顶</td><td class="t-opt">必须补大电容</td></tr>
+      <tr><td>输出电容</td><td>4G 突发要扛</td><td>板上通常只有 100–220µF</td><td class="t-opt">不够，要外加</td></tr>
+      <tr><td>3.3V 输出</td><td>传感器需要</td><td>模块只出 5V</td><td class="t-req">3V3 仍靠开发板 LDO</td></tr>
+    </table>
+    <h3>必须先做的 4 步实测</h3>
+    <ol>
+      <li><b>确认芯片</b>：看板上丝印。MP1584 / MP2307 都可以；如果是个大板子带蓝色电位器和散热片，那是 LM2596，效率只有 ~75%、持续 2A，建议退掉。</li>
+      <li><b>空载量输出</b>：应该在 5.0–5.2V。注意 MP1584 轻载时纹波偏大，属正常。</li>
+      <li><b>把输入调到 6.0V</b>（模拟电池放到保护板动作），带 1A 假负载（5Ω/5W），看输出是否还稳在 5V。<b>这一步最关键</b> —— 标题只标到"7V 转 5V"，如果 6V 时输出跟着掉，那电池最后 10% 的电你就用不上，或者会频繁复位。</li>
+      <li><b>把输入调到 8.4V</b>（模拟满电），同样带载测，确认没问题；再连续带载 10 分钟摸温度。</li>
+    </ol>
+    <h3>结论怎么落地</h3>
+    <ul>
+      <li><b>原型阶段</b>：模块飞线接电池 → 输出 5V 给开发板 5V 脚 + 4G 底板 + 功放；<b>务必在 4G 模块 VIN 脚旁边再并 470–1000µF 低 ESR 电容</b>，模块自带的那点电容顶不住 2A 突发。</li>
+      <li><b>定版时两条路</b>：① 把它当"电源子模块"，母板上留 <b>4 个 1×2P 排母座（共 8 针）</b> —— <b>零打样风险、坏了能换，推荐</b>；② 把 MP1584 电路搬进 PCB 自己布 —— 体积小整齐，但要严格按第五节的 DC-DC 布局规则画。</li>
+      <li>不管走哪条，<b>3.3V 都不要从这个模块取</b>，仍然用 ESP32-S3 开发板的板载 LDO。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>八、母板上留孔焊排母的封装规格（模块可插拔方案）</h2>
+    <div class="callout ok">
+      <b>做法可行，推荐。</b>好处是模块坏了能换、也不怕自己焊坏开关电源。<b>封装尺寸厂家尺寸图已给全（见第十节），不需要卡尺</b>，但端子对应关系要用电表确认。
+    </div>
+
+    <div class="callout warn">
+      <b>先纠正一个最要命的说法：不能"只是打个孔"。</b><br>
+      在嘉立创里用「孔 / 过孔」画出来的东西，<b>没有编号、也进不了网表</b>，顶多在板子上钻个洞，后果是：
+      <ul>
+        <li>如果是<b>非金属化孔（NPTH）</b>，洞里根本没有铜 —— 排母焊不上去，硬焊就是假焊，插上模块一受力就掉；</li>
+        <li>就算是金属化过孔，它也<b>不是元件引脚</b> —— 关联不到原理图的引脚，PCB 里不会生成飞线，DRC 也查不出"漏接"，最后只能靠人眼一根根数，必漏。</li>
+      </ul>
+      <b>正确做法</b>：用「放置 → <b>焊盘</b>」，类型选 <b>通孔（多层 / Multi-Layer）</b>，并在属性里给 <b>编号 1–8</b>。这样它才是这个元件的引脚，才能：① 有一圈铜可焊；② 进网表、有飞线可走；③ 被 DRC 做连通性检查。<br>
+      <b>30 秒自查</b>：点一下那些孔，属性里没有「编号」的就是孔、不是焊盘；再切到铜层或看 3D，孔周围应该有一圈铜环（外径 1.8mm）。排母一共 8 针，所以封装里必须是 <b>8 个带编号的焊盘</b>。
+    </div>
+
+    <h3>1. 尺寸：厂家尺寸图已给全，直接用</h3>
+    <table>
+      <tr><th>项目</th><th>mm</th><th>mil</th></tr>
+      <tr><td>模块板外形（宽 × 高）</td><td class="n">22.098 × 16.764</td><td class="n">870 × 660</td></tr>
+      <tr><td>左右两列焊盘中心距</td><td class="n">18.542</td><td class="n">730</td></tr>
+      <tr><td>同一端子内两焊盘中心距</td><td class="n">2.54</td><td class="n">100</td></tr>
+      <tr><td>中间空档（第 2 → 第 3 焊盘）</td><td class="n">8.128</td><td class="n">320</td></tr>
+      <tr><td>一列 4 焊盘总跨度（第 1 → 第 4）</td><td class="n">13.208</td><td class="n">520</td></tr>
+      <tr><td>焊盘中心到板边</td><td class="n">1.778</td><td class="n">70</td></tr>
+    </table>
+    <p><b>所有坐标都落在 2.54 栅格上</b>（70 / 170 / 490 / 590 mil 与 70 / 800 mil），所以画封装时把栅格设成 <b>1.27mm</b> 就能一次对到位。</p>
+    <p><b>最省事的验证法</b>：封装画完后用 A4 纸 <b>100% 缩放</b>打印，把实物模块压上去比对孔位。比打样一次便宜得多。</p>
+
+    <h3>2. 焊盘参数（嘉立创 EDA 里直接填）</h3>
+    <table>
+      <tr><th>项目</th><th>建议值</th><th>说明</th></tr>
+      <tr><td>图元类型</td><td class="n"><b>焊盘</b>（不是「孔」）</td><td>必须带<b>编号 1–8</b>、层选<b>多层 / Multi-Layer</b>，否则进不了网表也没有铜可焊</td></tr>
+      <tr><td>钻孔</td><td class="n">1.0mm</td><td>2.54 排针方针对角约 0.9mm，1.0mm 够插；不要用 0.8mm，会插不进</td></tr>
+      <tr><td>焊盘外径</td><td class="n">1.8mm（圆环 ≥0.4mm）</td><td>嘉立创常规工艺，双面焊盘</td></tr>
+      <tr><td>座子选型</td><td class="n">2.54mm 单排母 1×2P ×<b>4 组</b></td><td>共 8 针（每个端子 2 针）；总高 8.5mm 是标准件，空间紧可以选 5.0mm 矮版</td></tr>
+      <tr><td>兼容直焊</td><td class="n">同孔位</td><td>1.0mm 孔既能插母座，也能直接把模块的排针焊死，想省高度时不用改板</td></tr>
+    </table>
+
+    <h3>3. 电流与走线</h3>
+    <ul>
+      <li>2.54mm 镀金方针对额定 3A/针，瞬时 2.6A 完全没问题（你的平均电流只有 0.5A）。但<b>廉价白针接触电阻大</b>，别用；选磷青铜/镀金的。</li>
+      <li>这个模块<b>每个端子有 2 个焊盘</b>（上下相邻 2.54mm、模块内部已并联），等效载流截面是翻倍的。<b>8 针里同网络的 2 针也是并联的</b>，不要误当成两路独立电源。</li>
+      <li>如果实测仍发现排针发热或 5V 跌落，就把「插排母」改成「模块排针直接焊死在母板上」，接触电阻归零。</li>
+      <li>走线：7.4V 输入侧 <b>≥60mil</b>，5V 输出侧 <b>≥40mil</b>（1oz 铜）。</li>
+    </ul>
+
+    <h3>4. 布局与机械</h3>
+    <ul>
+      <li><b>模块建议放母板背面</b>，正面留给触摸屏、心率传感器和按键 —— 开关电源离人体和模拟电路越远越好。排母也焊在背面（焊盘是双面/多层的，正反都能焊），模块从背面插进来。</li>
+      <li><b>先量模块排针伸出长度</b>（模块板底面到针尖）。必须 <b>≥ 排母塑料高度 + 0.5mm</b>，否则针插不到底 —— 看着插上了，实际只是搭在簧片上，振动就虚接。<b>不够就换 5.0mm 矮版排母，或改成排针直接焊死</b>（1.0mm 孔两种装法都兼容，不用改板）。</li>
+      <li><b>焊接顺序</b>：先把排母单独焊到母板上，<b>再</b>把模块插进去。反过来先插后焊，塑料壳会被烙铁烫化、针也会被烫歪，8 个孔位一起歪就插不回去了。</li>
+      <li>模块插上后是悬空靠排针支撑的，<b>救援服要动</b>，建议在模块下方垫一层 1.5mm 硅胶垫或四角加尼龙柱，否则长期振动会接触不良。</li>
+      <li>模块下方铺地做屏蔽可以，但<b>绝对不要把 4G 天线区或 MAX30102 放在模块正下方</b>。</li>
+      <li>输出侧就近放 100µF + 10µF；4G 模块 VIN 脚旁边再放 470–1000µF 低 ESR。</li>
+    </ul>
+
+    <h3>5. 插反的风险必须用电路兜住</h3>
+    <div class="callout warn">
+      排母是可以插反的：插反/插错一组，7.4V 就直接灌进 5V 轨，模块和整机一起烧。<br>
+      <b>两层防护都要做</b>：① 母板输入端加 P-MOS 反接保护（AO3401A + 10k + 稳压管），这是主要防线；② 丝印标清 IN / OUT 并画正负极三角标记，避免人手插错。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>九、嘉立创 EDA 里哪些能直接放置，哪些得自己画</h2>
+    <table>
+      <tr><th>要放的东西</th><th>库里有没有</th><th>怎么做</th></tr>
+      <tr><td><b>2.54mm 排母（母座）</b></td><td class="t-ok">有，直接放</td><td>元件库里搜「排母 2.54」，或按封装名 <code>HDR-TH_2P-P2.54-V-F</code> 找</td></tr>
+      <tr><td><b>排针（公针，模块若没送）</b></td><td class="t-ok">有，直接放</td><td>搜「排针 2.54 1x2」，封装名尾缀是 <code>-M</code></td></tr>
+      <tr><td><b>降压模块本体</b></td><td class="t-req">没有</td><td>成品模块不是 SMT 元件，商城里只有商品链接、没有可放置的封装 → <b>必须自画 8 个焊盘</b>（见第十节）</td></tr>
+    </table>
+
+    <h3>1. 排母选型有个大坑：额定电流</h3>
+    <table>
+      <tr><th>立创编号</th><th>型号 / 品牌</th><th>规格</th><th>额定电流</th><th>结论</th></tr>
+      <tr><td class="n"><b>C49661</b></td><td>2.54-1*2P母 · 博穆精密</td><td>1x2P 直插 · 方孔 · 黄铜镀金 · 针长 3.3mm</td><td class="n"><b>3A</b></td><td class="t-ok">选这个，约 ¥0.37/个</td></tr>
+      <tr><td class="n">C124411</td><td>B-2200S02P-A120 · 灿科盟</td><td>1x2P 直插 · 塑高 8.5mm</td><td class="n">1A</td><td class="t-req">不行，你输入峰值 2.6A</td></tr>
+      <tr><td class="n">C2586</td><td>2.54 单排针</td><td>这是<b>公针</b>不是母座</td><td>—</td><td>别买错（模块没送针时补这个）</td></tr>
+    </table>
+    <p>另外<b>数量要按尺寸图改</b>：这块模块是 <b>8 个焊盘</b>（每个端子 2 个，2.54mm 相邻），所以座子要买 <b>4 个 1×2P</b>（共 8 针），不是 2 个。座子几分钱一个，多买几个备用。</p>
+
+    <h3>2. 放置操作（专业版 / 标准版一样）</h3>
+    <ol>
+      <li>按快捷键 <b>P</b>（或菜单「放置 → 器件」）打开元件库窗口。</li>
+      <li>搜索框输入 <code>排母 2.54</code>；左侧分类选 <b>连接器 → 排针排母</b>；封装筛选里找含 <code>HDR-TH_2P</code> 的。</li>
+      <li>点进元件，右侧面板必须逐项确认：<b>原理图符号、PCB 封装预览、间距、额定电流</b>。</li>
+      <li>放置前先把「标识」改成 J2 / J3，避免和已有位号冲突。</li>
+      <li>也可以在立创商城网页上找到货号，用「放置符号 / 封装」一键同步进工程，这样能保证和下单的实物完全一致。</li>
+    </ol>
+
+    <h3>3. 模块本体封装，自己画（5 分钟的事）</h3>
+    <ol>
+      <li>菜单「文件 → 新建 → 封装」（专业版在左侧「库」面板新建），命名建议 <code>MOD-DCDC-MP1584</code>。</li>
+      <li>用「焊盘」工具放 4 个：<b>圆形 · 通孔（多层）· 孔径 1.0mm · 外径 1.8mm</b>。</li>
+      <li>坐标按实测填：同组两针相差 <b>2.54mm</b>，两组之间相差 <b>你量的跨距</b>。</li>
+      <li>在<b>顶层丝印层</b>画一个矩形当模块外形轮廓，再加「IN」「OUT」文字和 1 脚标记 —— 这就是防插错的最后一道提示。</li>
+      <li>存进个人库，再在原理图里建一个 4 脚符号（BAT+ / BAT− / VOUT / GND）关联这个封装，电源链路在原理图上才是通的。</li>
+    </ol>
+
+    <h3>4. 想偷懒：去开源广场扒封装</h3>
+    <p>立创开源广场（oshwhub）上搜「MP1584 模块」「降压模块 封装」能找到别人分享的现成封装，复制进自己的库就能用。<b>但同类模块尺寸并不统一（22×17 / 22×20 / 25×17 都有）</b>，扒来的封装一定要用 A4 纸 1:1 打印比对实物再定稿，否则打回来的板子插不上。</p>
+    <h3>5. 30 秒自己确认一遍（结论：搜不到模块）</h3>
+    <p>在元件库搜索框（快捷键 <b>P</b>，或 <b>Shift+F</b>）里依次搜这几个词，看搜出来的是「模块」还是「芯片」：</p>
+    <p><code>降压模块</code>　<code>DC-DC 模块</code>　<code>电源模块</code>　<code>MP1584 模块</code>　<code>mini360</code></p>
+    <p>实测结果是：这几个词要么搜不到、要么搜出来的全是<b>芯片本体</b>（封装是 SOIC-8 / TSOT-23 / ESOP-8，是编带卷盘装的裸芯片，不是成品小板）。比如搜 <code>MP1584</code> 命中的是 <b>C15051（MP1584EN-LF-Z，SOIC-8-EP，¥18/片，100 片起 ¥4.47）</b>，那是要自己焊电感和电容的芯片方案，不是你要的模块。<br>
+    原因很简单：成品模块板不属于 SMT 元器件，商城即使有商品页也<b>不带配套的符号和封装</b>，所以在 EDA 里「放置」不了。</p>
+
+    <h3>6. 如果你其实是想让嘉立创贴片</h3>
+    <p>那就别用模块，直接走芯片方案：主芯片在库里是齐全的，可以直接放 —— <b>MP1584EN-LF-Z（C15051，SOIC-8-EP）</b> 或 <b>MP2315GJ-Z（C45889，TSOT-23-8）</b>，再配上电感和电容（都是基础库现成的），整板走嘉立创 SMT 贴片，不用自己焊。<br>
+    代价是要按数据手册自己画 FB 分压和补偿网络，比"插个模块"麻烦，但换来的是体积小、可靠性高、适合做成穿戴设备。稳妥路线是：<b>第一版用模块插排母验证 → 第二版再换芯片方案做贴片</b>。</p>
+  </div>
+
+    <div class="card">
+    <h2>十、按厂家尺寸图画这个模块的封装（手把手）</h2>
+
+    <div class="callout ok">
+      <b>尺寸不用量了 —— 商品页的「尺寸图」已经给全，而且 mm / mil 两套标注都有。</b><br>
+      下面是直接从那张图读出来的全部数字，以及一个之前搞错、必须更正的地方。
+    </div>
+
+    <div class="callout warn">
+      <b>关键更正：这块模块不是 4 个针，是 8 个焊盘。</b><br>
+      尺寸图放大后很清楚：<b>左右两列、每列 4 个焊盘，上下各 2 个成一组</b>，共 8 个。也就是每个端子（IN+ / IN− / OUT+ / OUT−）各占 <b>2 个焊盘</b>，模块内部已经把它们并联了。<br>
+      所以排母是 <b>4 个 1×2P（共 8 针）</b>，不是之前说的 2 个。
+    </div>
+
+    <h3>1. 尺寸图读出的全部数字</h3>
+    <table>
+      <tr><th>项目</th><th>mm</th><th>mil</th><th>来源</th></tr>
+      <tr><td>模块板外形 宽 × 高</td><td class="n"><b>22.098 × 16.764</b></td><td class="n">870 × 660</td><td>图上底部 / 左侧总标注</td></tr>
+      <tr><td>左右两列焊盘中心距</td><td class="n"><b>18.542</b></td><td class="n">730</td><td>图上顶部标注</td></tr>
+      <tr><td>中间空档（第 2 → 第 3 焊盘）</td><td class="n"><b>8.128</b></td><td class="n">320</td><td>图上右侧短标注</td></tr>
+      <tr><td>一列 4 焊盘总跨度（第 1 → 第 4）</td><td class="n"><b>13.208</b></td><td class="n">520</td><td>图上右侧长标注</td></tr>
+      <tr><td>同一端子内两焊盘间距</td><td class="n"><b>2.54</b></td><td class="n">100</td><td>推算：(13.208 − 8.128) ÷ 2</td></tr>
+      <tr><td>焊盘中心到板边</td><td class="n">1.778</td><td class="n">70</td><td>推算：(22.098 − 18.542) ÷ 2</td></tr>
+    </table>
+    <p><b>三处验算全对得上</b>：2.54 + 8.128 + 2.54 = 13.208 ✓；1.778 + 13.208 + 1.778 = 16.764 ✓；1.778 + 18.542 + 1.778 = 22.098 ✓ —— 四边留边都是 70mil，说明这套数读对了。</p>
+
+    <h3>2. 焊盘坐标表</h3>
+    <p>原点取在 <b>左上第 1 个焊盘</b>，X 向右、Y 向下（屏幕坐标习惯）。</p>
+    <table>
+      <tr><th>焊盘</th><th>位置</th><th>X (mm)</th><th>Y (mm)</th><th>X (mil)</th><th>Y (mil)</th></tr>
+      <tr><td class="n">1</td><td>左上（上）</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">0</td></tr>
+      <tr><td class="n">2</td><td>左上（下）</td><td class="n">0</td><td class="n">2.54</td><td class="n">0</td><td class="n">100</td></tr>
+      <tr><td class="n">3</td><td>左下（上）</td><td class="n">0</td><td class="n">10.668</td><td class="n">0</td><td class="n">420</td></tr>
+      <tr><td class="n">4</td><td>左下（下）</td><td class="n">0</td><td class="n">13.208</td><td class="n">0</td><td class="n">520</td></tr>
+      <tr><td class="n">5</td><td>右上（上）</td><td class="n">18.542</td><td class="n">0</td><td class="n">730</td><td class="n">0</td></tr>
+      <tr><td class="n">6</td><td>右上（下）</td><td class="n">18.542</td><td class="n">2.54</td><td class="n">730</td><td class="n">100</td></tr>
+      <tr><td class="n">7</td><td>右下（上）</td><td class="n">18.542</td><td class="n">10.668</td><td class="n">730</td><td class="n">420</td></tr>
+      <tr><td class="n">8</td><td>右下（下）</td><td class="n">18.542</td><td class="n">13.208</td><td class="n">730</td><td class="n">520</td></tr>
+    </table>
+    <p><b>Y 轴方向提醒</b>：这张表是「原点在焊盘 1、Y 向下」的写法。嘉立创实测 Y 轴就是<b>向下</b>（见 3.1 节验证过程），所以不用取负；只是原点位置和 3.1 节不同，两表数值可互相换算。</p>
+
+    <h3>3. 整块底板坐标表（原点 = 模块<b>左下角</b>，Y 向上 · 换算核对用）</h3>
+    <div class="callout ok">
+      <b>这张表用来核对几何关系</b>：原点放在模块左下角时，8 个焊盘坐标全是 <b>10mil 的整数倍</b>（X 只有 70 / 800，Y 只有 70 / 170 / 490 / 590），一眼就能看出有没有画对。真正要往嘉立创属性面板里输的数在 <b>3.1 节</b>。
+    </div>
+    <p><b>坐标系</b>：原点 (0,0) = 模块底板左下角；X 向右、Y 向上。</p>
+    <table>
+      <tr><th>项目</th><th>X (mm)</th><th>Y (mm)</th><th>X (mil)</th><th>Y (mil)</th></tr>
+      <tr><td>底板外框 · 左下角</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">0</td></tr>
+      <tr><td>底板外框 · 右上角</td><td class="n">22.098</td><td class="n">16.764</td><td class="n">870</td><td class="n">660</td></tr>
+      <tr><td>底板中心</td><td class="n">11.049</td><td class="n">8.382</td><td class="n">435</td><td class="n">330</td></tr>
+    </table>
+    <p><b>8 个焊盘坐标</b>（编号沿用第 2 节的相对编号：1 = 原来那个「左上第 1 焊盘」）：</p>
+    <table>
+      <tr><th>焊盘</th><th>位置</th><th>X (mm)</th><th>Y (mm)</th><th>X (mil)</th><th>Y (mil)</th></tr>
+      <tr><td class="n">1</td><td>左上（上）<b>方向标</b></td><td class="n"><b>1.778</b></td><td class="n"><b>14.986</b></td><td class="n">70</td><td class="n">590</td></tr>
+      <tr><td class="n">2</td><td>左上（下）</td><td class="n">1.778</td><td class="n">12.446</td><td class="n">70</td><td class="n">490</td></tr>
+      <tr><td class="n">3</td><td>左下（上）</td><td class="n">1.778</td><td class="n">4.318</td><td class="n">70</td><td class="n">170</td></tr>
+      <tr><td class="n">4</td><td>左下（下）</td><td class="n">1.778</td><td class="n">1.778</td><td class="n">70</td><td class="n">70</td></tr>
+      <tr><td class="n">5</td><td>右上（上）</td><td class="n">20.320</td><td class="n">14.986</td><td class="n">800</td><td class="n">590</td></tr>
+      <tr><td class="n">6</td><td>右上（下）</td><td class="n">20.320</td><td class="n">12.446</td><td class="n">800</td><td class="n">490</td></tr>
+      <tr><td class="n">7</td><td>右下（上）</td><td class="n">20.320</td><td class="n">4.318</td><td class="n">800</td><td class="n">170</td></tr>
+      <tr><td class="n">8</td><td>右下（下）</td><td class="n">20.320</td><td class="n">1.778</td><td class="n">800</td><td class="n">70</td></tr>
+    </table>
+    <p><b>记忆口诀</b>：X 只有两列 <b>70 / 800 mil</b>；Y 只有四排 <b>70 / 170 / 490 / 590 mil</b>。</p>
+    <p><b>换算关系</b>：这套表和上面第 2 节那张是同一批焊盘，只是换了原点。第 2 节原点在焊盘 1（Y 向下），本节原点在底板左下角（Y 向上），两表可互相验算：<code>X_本节 = X_第2节 + 1.778</code>；<code>Y_本节 = 14.986 − Y_第2节</code>。</p>
+    <p><b>装配外框</b>（22.6 × 17.3mm，居中于底板）：左下 <b>(−0.251, −0.268)</b>、右上 <b>(22.349, 17.032)</b>。放在装配层，给 DRC 做干涉检查用。</p>
+    <h3>3.1 直接照填版（原点 = 矩形<b>左上角</b>，Y 轴向下）</h3>
+    <div class="callout ok">
+      <b>这张才是往嘉立创属性面板里输的最终数值。</b>实测确认：嘉立创 EDA 专业版封装编辑器里，画布那个白色十字原点就落在矩形<b>左上角</b>，Y 轴<b>向下</b>；矩形图元本身只用「起点（左上角）+ 宽 × 高」定义，再给「旋转角度」和「圆角半径」——所以要填的只有 4 个数，不需要第二个角点。
+    </div>
+    <table>
+      <tr><th>图元</th><th>属性</th><th>填什么</th></tr>
+      <tr><td rowspan="4">矩形（外形框）</td><td>起点X</td><td class="n">0 mm</td></tr>
+      <tr><td>起点Y</td><td class="n">0 mm</td></tr>
+      <tr><td>宽</td><td class="n">22.098 mm</td></tr>
+      <tr><td>高</td><td class="n">16.764 mm</td></tr>
+      <tr><td rowspan="2">焊盘 X（只有两列）</td><td>左列</td><td class="n">1.778 mm（70 mil）</td></tr>
+      <tr><td>右列</td><td class="n">20.320 mm（800 mil）</td></tr>
+      <tr><td rowspan="4">焊盘 Y（只有四排）</td><td>第 1 排（上）</td><td class="n">1.778 mm（70 mil）</td></tr>
+      <tr><td>第 2 排</td><td class="n">4.318 mm（170 mil）</td></tr>
+      <tr><td>第 3 排</td><td class="n">12.446 mm（490 mil）</td></tr>
+      <tr><td>第 4 排（下）</td><td class="n">14.986 mm（590 mil）</td></tr>
+    </table>
+    <p>八个焊盘的完整坐标（同一坐标系，Y 向下）：</p>
+    <table>
+      <tr><th>焊盘</th><th>位置</th><th>X (mm)</th><th>Y (mm)</th><th>X (mil)</th><th>Y (mil)</th></tr>
+      <tr><td class="n">1</td><td>左上组（上）<b>方向标，改方形</b></td><td class="n">1.778</td><td class="n">1.778</td><td class="n">70</td><td class="n">70</td></tr>
+      <tr><td class="n">2</td><td>左上组（下）</td><td class="n">1.778</td><td class="n">4.318</td><td class="n">70</td><td class="n">170</td></tr>
+      <tr><td class="n">3</td><td>左下组（上）</td><td class="n">1.778</td><td class="n">12.446</td><td class="n">70</td><td class="n">490</td></tr>
+      <tr><td class="n">4</td><td>左下组（下）</td><td class="n">1.778</td><td class="n">14.986</td><td class="n">70</td><td class="n">590</td></tr>
+      <tr><td class="n">5</td><td>右上组（上）</td><td class="n">20.320</td><td class="n">1.778</td><td class="n">800</td><td class="n">70</td></tr>
+      <tr><td class="n">6</td><td>右上组（下）</td><td class="n">20.320</td><td class="n">4.318</td><td class="n">800</td><td class="n">170</td></tr>
+      <tr><td class="n">7</td><td>右下组（上）</td><td class="n">20.320</td><td class="n">12.446</td><td class="n">800</td><td class="n">490</td></tr>
+      <tr><td class="n">8</td><td>右下组（下）</td><td class="n">20.320</td><td class="n">14.986</td><td class="n">800</td><td class="n">590</td></tr>
+    </table>
+    <div class="callout warn">
+      <b>焊盘必须用属性面板输坐标，不要用鼠标拖。</b>从上表可见四排 Y 是 70/170/490/590、两列 X 是 70/800 —— 全部是整数 mil，栅格设 1.27mm 就能一次吸附到位。拖动会带进 0.1~1mm 的随机误差，而这类封装的容差只有 ±0.2mm，DRC 也查不出"位置偏了"这种错，只有装不上才知道。
+    </div>
+    <div class="callout warn">
+      <b>⚠️ 这套排布左右、上下都是对称的，模块转 180° 照样能插进去</b>（870−800=70、660−590=70，四边留边完全一样），一插反就是 IN 和 OUT 互换、7.4V 直接灌进 5V 轨。<b>所以三件事都要做</b>：① 1 号焊盘改方形当方向标；② 丝印上用大字写 <code>IN+</code> / <code>OUT−</code>，并在 IN 侧画一个实心三角；③ 母板输入端保留 P-MOS 反接保护（见第五节），靠它兜住插反。
+    </div>
+
+    <h3>4. 画封装的 7 步</h3>
+    <ol>
+      <li><b>新建封装（不是新建 PCB）</b>：「文件 → 新建 → 封装」，命名 <code>MOD-DCDC-MP1584</code>。<br>
+        <span style="color:#C0392B">如果你是在 <code>PCB1</code> 这类 PCB 文档里画的，那些只是板上孤立图形，不是元件封装 —— 放不进原理图、进不了 BOM。必须建「封装」文档。判断方法：封装编辑器的画布上是裸板，没有板框和板厂工艺边。</span></li>
+      <li><b>栅格设成 1.27mm</b>（需要更细时切 0.635mm）。所有坐标都是 100mil 的整数倍，1.27mm 栅格能一次吸附到位，不会被带偏。</li>
+      <li><b>画外形框</b>：放一个矩形，属性面板填 <b>起点 (0,0) / 宽 22.098 / 高 16.764</b> —— 只要这 4 个数就够了，矩形不靠两个角点定义。<br>
+        <span style="color:#C0392B">（早前那版截图里画成 22.86 × 38.1mm，高度是两倍多，那版要删掉。）</span></li>
+      <li><b>放 8 个焊盘</b>：「放置 → 焊盘」放 8 个，然后<b>逐个选中、在属性面板里输 X / Y</b>（数值见 3.1 节），不要用鼠标拖。参数见第 5 节，1 号焊盘用方形做方向标记。</li>
+      <li><b>加丝印</b>：框内标 <code>IN</code> / <code>OUT</code>，画正负极三角。另外建议用一条短横线把同一端子的 2 个焊盘连起来，提示「这是同一路，不是两路」。</li>
+      <li><b>加装配外框</b>：装配层画 22.6 × 17.3mm 的框，供 DRC 做干涉检查。模块 + 排母总高约 12.5mm，注意别被触摸屏或按键挡住。</li>
+      <li><b>A4 1:1 打印比对</b>：缩放必须选 <b>100%</b>（「适合页面」会缩到 94% 左右，孔位就废了），把模块压上去对孔。<b>这一步必做</b> —— 尺寸图是通用图，你手上这批可能有 ±0.2mm 偏差。</li>
+    </ol>
+
+    <h3>5. 焊盘参数速查</h3>
+    <table>
+      <tr><th>参数</th><th>填什么</th><th>为什么</th></tr>
+      <tr><td>焊盘类型</td><td class="n"><b>通孔 / 多层（Multi-Layer）</b></td><td>必须多层，正反两面都要能焊；选成贴片一振就掉</td></tr>
+      <tr><td>孔径</td><td class="n"><b>1.0 mm</b></td><td>2.54 排针方针对角约 0.9mm；用 0.8mm 会插不进</td></tr>
+      <tr><td>焊盘外径</td><td class="n"><b>1.8 mm</b></td><td>相邻焊盘净间距 0.74mm，远超嘉立创 0.2mm 最小间距</td></tr>
+      <tr><td>形状</td><td>1 号方形 + 其余圆形</td><td>方形 1 脚 = 肉眼可辨的方向标记</td></tr>
+    </table>
+
+    <h3>6. 仍然要自己确认的一件事：端子对应关系</h3>
+    <p>尺寸图只给了<b>位置</b>，没写<b>哪个焊盘是 IN+、哪个是 OUT−</b>。万用表蜂鸣档，30 秒：</p>
+    <ul>
+      <li>模块背面任意两焊盘互测，<b>导通（≈0Ω）的两个就是同一端子</b> —— 这一步同时验证了「每 2 个焊盘是一路」。</li>
+      <li>背面丝印上标了 ⊖（负）和 ⊕（正）：按图上位置，<b>右列上组为负、下组为正</b>；左列以你实物丝印为准。</li>
+      <li>确认后把 4 个网络名写进原理图符号：<code>BAT+</code> / <code>BAT−</code> / <code>VOUT(5V)</code> / <code>GND</code>，封装里同组的 2 个焊盘接同一网络。</li>
+    </ul>
+
+    <h3>7. 三个最容易画错的地方</h3>
+    <ul>
+      <li><b>把 8 个焊盘画成 4 个</b> —— 少画一半，模块只有两个角对得上，插不进去。</li>
+      <li><b>外形框用 2.54mm 栅格硬对</b> —— 22.098 不是 2.54 的整数倍，框会整体偏 0.098mm 且越画越歪。用 1.27mm 栅格。</li>
+      <li><b>焊盘画成贴片</b> —— 模块靠 8 根针承受插拔力和穿戴时的振动，贴片焊盘迟早开裂。</li>
+    </ul>
+
+    <h3>8. 8 个焊盘 ≠ 8 个网络：其实只有 4 个</h3>
+    <div class="callout warn">
+      <b>8 个孔全都要留、都要有铜、都要装排母；但电气上只形成 4 个网络。</b>这不是矛盾 —— 模块上确实有 8 根针，而<b>相邻两个孔（间距 2.54mm 的那对）在模块内部是并联的同一个端子</b>，多出来的孔是为了分摊电流、加强机械支撑。
+    </div>
+
+    <h4>你当前封装编号的对照表（左列自下而上 1–4，右列自下而上 5–8）</h4>
+    <table>
+      <tr><th>焊盘</th><th>位置</th><th>属于哪个端子</th><th>X (mil)</th><th>Y (mil)</th></tr>
+      <tr><td class="n">1</td><td>左列 最下</td><td rowspan="2"><b>端子 A</b>（内部并联）</td><td class="n">70</td><td class="n">590</td></tr>
+      <tr><td class="n">2</td><td>左列 次下</td><td class="n">70</td><td class="n">490</td></tr>
+      <tr><td class="n">3</td><td>左列 次上</td><td rowspan="2"><b>端子 B</b>（内部并联）</td><td class="n">70</td><td class="n">170</td></tr>
+      <tr><td class="n">4</td><td>左列 最上</td><td class="n">70</td><td class="n">70</td></tr>
+      <tr><td class="n">5</td><td>右列 最下</td><td rowspan="2"><b>端子 C</b>（内部并联）</td><td class="n">800</td><td class="n">590</td></tr>
+      <tr><td class="n">6</td><td>右列 次下</td><td class="n">800</td><td class="n">490</td></tr>
+      <tr><td class="n">7</td><td>右列 次上</td><td rowspan="2"><b>端子 D</b>（内部并联）</td><td class="n">800</td><td class="n">170</td></tr>
+      <tr><td class="n">8</td><td>右列 最上</td><td class="n">800</td><td class="n">70</td></tr>
+    </table>
+    <p>坐标仍按「原点 = 矩形左上角、Y 向下」。<b>1 号焊盘在你左下角</b>，所以做方向标记时把 <b>1 号改方形</b>。<br>
+    <span style="color:#666">对照说明：本节第 2 小节的坐标表是「1 号在左上、自上而下」编的号，两套只是<b>编号方向相反</b>，位置一一对应 —— 旧 1↔新 4、旧 2↔新 3、旧 3↔新 2、旧 4↔新 1；右列同理 旧 5↔新 8、旧 6↔新 7、旧 7↔新 6、旧 8↔新 5。</span></p>
+
+    <h4>为什么不能"只用 4 个孔"</h4>
+    <ul>
+      <li><b>装排母时 8 个孔都得有母座</b>，否则模块那 4 根针根本插不进去。</li>
+      <li>就算你把针插进没有铜的孔，那根针是<b>悬空、不导电</b>的 —— 电流全压在同一个端子里的另一个孔上，<b>接触电阻翻倍、发热</b>，2.6A 峰值时更明显。</li>
+      <li>机械上只剩一半支撑点。救援服要穿在身上动，长期必然翘起、虚接。</li>
+      <li>反过来，<b>8 个孔都连铜，等效载流截面翻倍</b>，散热也更好（多层焊盘上下都是铜）。这是白拿的好处。</li>
+    </ul>
+
+    <h4>两件配套的事</h4>
+    <ul>
+      <li><b>原理图符号给 8 个引脚</b>，把同组两个接到同一网络（1&2 → 一个网络、3&4 → 另一个……）。这样原理图和 PCB 一致，DRC 才能查得出漏接 —— 只画 4 个引脚会让 PCB 上另外 4 个焊盘变成"没有网络的孤立焊盘"，DRC 未必报，但一定是错的。</li>
+      <li><b>排母要买 4 个 1×2P，共 8 针</b>。因为一列 4 个孔的间距是 <b>2.54 / 8.128 / 2.54</b>（不均匀），<b>1×4P 排母插不进</b>。推荐 C49661（2.54-1*2P 母，镀金，额定 3A）。</li>
+    </ul>
+
+    <div class="callout ok">
+      <b>封装画完之后，上母板还有两件事不能漏：</b><br>
+      ① 走线宽度：7.4V 输入侧 <b>≥60mil</b>、5V 输出侧 <b>≥40mil</b>（1oz 铜）；<br>
+      ② 输出侧就近放 <b>100µF + 10µF</b>，4G 模块 VIN 脚旁边再并 <b>470～1000µF 低 ESR</b> 电容。
+    </div>
+
+    <h3>9. 实物丝印 ⇄ 你的焊盘编号 ⇄ 接到哪里（照这张填网络名）</h3>
+    <p>模块实物上每个端子外面都画了白色丝印框，<b>一个框 = 一个端子 = 2 个焊盘</b>，丝印直接标了名字：</p>
+
+    <table>
+      <tr><th>丝印（实物）</th><th>列 / 组</th><th>你的焊盘编号</th><th>接到哪</th><th>网络名建议</th></tr>
+      <tr>
+        <td><b>输入+</b></td><td>左列 · 下组</td><td class="n">1 + 2</td>
+        <td>DC 座中心针（电池正极），中间串保险丝 / P-MOS / INA219</td><td class="n">BAT+</td>
+      </tr>
+      <tr>
+        <td><b>输入−</b></td><td>左列 · 上组</td><td class="n">3 + 4</td>
+        <td><b>DC 座的 GND（两个脚都接这里）</b></td><td class="n">GND</td>
+      </tr>
+      <tr>
+        <td><b>输出+</b></td><td>右列 · 下组</td><td class="n">5 + 6</td>
+        <td><b>ESP32 开发板的 5V 脚</b>（本工程 <code>U1</code> 第 21 脚）+ 4G 底板 + 功放</td><td class="n">+5V</td>
+      </tr>
+      <tr>
+        <td><b>输出−</b></td><td>右列 · 上组</td><td class="n">7 + 8</td>
+        <td><b>ESP32 开发板的 GND 脚</b>（<code>U1</code> 的 22 / 23 / 24 / 44 任一）</td><td class="n">GND</td>
+      </tr>
+    </table>
+
+    <div class="callout warn">
+      <b>⚠️ 看图你这块是「可调版」，输出不是固定 5V —— 上电前必须先调压。</b><br>
+      实物照片上有<b>可调电位器</b>（丝印说明"顺时针降压、逆时针升压"）。出厂旋钮位置是随机的，可能是 12V 甚至更高，<b>直接接到 ESP32 的 5V 脚会当场烧板</b>。<br>
+      <b>正确顺序</b>：① 先只接输入（电池或可调电源），<b>输出端先什么都不接</b>；② 万用表接输出+/输出−；③ 慢慢旋电位器，调到 <b>5.00V</b>；④ 带一个小负载（如 10Ω/5W 电阻或 5V 小灯泡）再看一眼，掉到 4.9–5.0V 属正常，可微调回 5.0V；⑤ 确认后再接到 ESP32。<br>
+      <span style="color:#666">如果卖家页面上写的是"固定 5V 版"而实物却有电位器，以实物为准 —— 按可调版处理。</span>
+    </div>
+
+    <div class="callout">
+      <b>另一个必看的点：模块插上去有两个方向。</b>你的 8 孔排布左右、上下都对称，模块<b>转 180° 照样插得进，但输入和输出会互换</b> —— 那就是 7.4V 直接灌进 5V 轨。<br>
+      三道保险：① <b>1 号焊盘改方形</b>（左下角）做方向标；② 母板丝印用大字写 <code>IN+ / IN− / OUT+ / OUT−</code> 并画实心三角；③ 输入端保留 <b>P-MOS 反接保护</b>。<br>
+      <span style="color:#666">插排母之前，先拿万用表蜂鸣档在模块背面对测：导通的两个焊盘就是同一个端子，顺便核对你编号里的 1+2 / 3+4 / 5+6 / 7+8 有没有对上丝印。</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>十一、整机连线：DC 座 → 降压模块 → ESP32（不是"连三根线"）</h2>
+    <div class="callout warn">
+      <b>拓扑是对的</b>：DC 座 → 降压模块 → ESP32 板 5V 脚。<b>但三段之间还缺 6 类东西</b>，只连这三根线会出两种结果：插反一次烧掉整条链，或者一联网就重启。
+    </div>
+
+    <h3>1. 六类必须补的元件（都是原理图级的，不是"以后再说"）</h3>
+    <table>
+      <tr><th>放在哪</th><th>元件</th><th>参数</th><th>不补会怎样</th></tr>
+      <tr>
+        <td>DC 座之后、BUCK 之前</td>
+        <td><b>自恢复保险丝</b></td>
+        <td class="n">3A / 30V</td>
+        <td>输出短路或模块击穿时，7.4V 电池能放 5A 以上，冒烟</td>
+      </tr>
+      <tr>
+        <td>同上</td>
+        <td><b>P-MOS 反接保护</b></td>
+        <td class="n">AO3401A + 10k + 5.1V 稳压管</td>
+        <td>DC 座能插反（尤其换充电器时），一插反就是整条电源链一起烧</td>
+      </tr>
+      <tr>
+        <td>同上</td>
+        <td>TVS 管</td>
+        <td class="n">SMAJ12A</td>
+        <td>插拔瞬间的浪涌会打穿 BUCK 的输入级</td>
+      </tr>
+      <tr>
+        <td>同上</td>
+        <td>输入电解 + 陶瓷</td>
+        <td class="n">220µF/16V + 100nF</td>
+        <td>充电器线长、插拔瞬间压降，BUCK 输入掉到欠压点会自己重启</td>
+      </tr>
+      <tr>
+        <td><b>电池 → BUCK 之间</b>（正极或负极串）</td>
+        <td><b>INA219 分流电阻</b></td>
+        <td class="n">0.02–0.05Ω（原设计 0.1Ω）</td>
+        <td>放在 5V 侧测到的是"电池+BUCK"的混合电流，电量读数没意义；0.1Ω 在 2A 时耗 0.4W</td>
+      </tr>
+      <tr>
+        <td>BUCK 输出侧</td>
+        <td>电解 + 陶瓷</td>
+        <td class="n">100µF + 10µF</td>
+        <td>局部储能，抑制负载跳变</td>
+      </tr>
+      <tr>
+        <td><b>4G 模块 VIN 脚旁边</b></td>
+        <td><b>低 ESR 电解</b></td>
+        <td class="n">470–1000µF</td>
+        <td><b>这一条最关键</b>：4G 发射突发 2A，走线压降直接把 5V 拉到复位阈值 →"一联网就重启"</td>
+      </tr>
+      <tr>
+        <td>面板 / 板边</td>
+        <td>总电源开关</td>
+        <td class="n">SPST 拨动 3A，或用 P-MOS 软开关</td>
+        <td>没有开关，电池永远挂在板上，存放时会被慢慢放空</td>
+      </tr>
+    </table>
+
+    <h3>2. 三段到底怎么接</h3>
+    <ol>
+      <li><b>DC1 → U3 输入</b>：DC-005 是<b>中心针（1 脚）= 正极、外圈（2 脚）= 负极、第 3 脚 = 开关脚悬空</b>（先用万用表确认，详见本节第 6 小节）。中心针 → 保险丝 → P-MOS → INA219 → 输入电容 → U3 的 <code>IN+</code>；外圈 → U3 的 <code>IN−</code>。<b>每个端子有两个并联焊盘，两个都要连到同一个网络</b>（走线连起来，或靠母座双针并联）。</li>
+      <li><b>U3 输出 → 5V 轨</b>：<code>输出+</code>（焊盘 5+6）→ 5V 轨（就近挂 100µF + 10µF）；<code>输出−</code>（焊盘 7+8）→ GND。</li>
+      <li><b>5V 轨 → ESP32 板</b>：接到开发板的 <b>5V / VIN 脚</b>（本工程 <code>U1</code> 的<b>第 21 脚</b>）；<b>GND 接到 <code>U1</code> 的 22 / 23 / 24 / 44 任一 GND 脚</b>。<span style="color:#C0392B"><b>绝不能接 3V3 脚</b></span>（<code>U1</code> 的 1、2 脚）—— 那是板载 LDO 的输出，灌 5V 进去会烧 LDO 和芯片。</li>
+      <li><b>3V3 从开发板出来</b>：开发板的 <b>3V3 脚</b> → 传感器那一整片 <code>VCC</code>（INMP441 / MAX30102 / GY-271 / 触摸屏逻辑）。<code>+5V</code> 只留给 4G 底板、MAX98357 功放、屏背光。</li>
+      <li><b>共地</b>：DC 座负极、U3 的 GND、ESP32 板 GND、4G 模块 GND 全部共地，且这一段走粗线。</li>
+    </ol>
+
+    <h3>3. 两路 5V 打架的问题（插 USB 调试时）</h3>
+    <p>多数 ESP32-S3 开发板的 <b>5V 脚和 USB 的 VBUS 是直连的</b>。所以"电池开着 + USB 插着"时，BUCK 输出（约 5.0–5.1V）会往电脑的 USB 口倒灌。三种处理，按推荐顺序：</p>
+    <ul>
+      <li><b>最省事</b>：5V 轨上留一个 <b>2Pin 跳线帽</b>（或 0Ω）作为电源选择，调试时拔掉，电池那路物理断开。</li>
+      <li><b>想一直插着 USB 调试</b>：BUCK 输出串一只 <b>SS54 肖特基</b>（0.3V 压降）。代价是整条 5V 轨变成 4.7V —— 4G 模块（5V±5%，下限 4.75V）会踩在边界上，<b>不推荐</b>除非把 BUCK 输出调到 5.2–5.3V。</li>
+      <li>两块电源用理想二极管 ORing（多几个元件，最干净）。</li>
+    </ul>
+
+    <h3>4. 上电前后的 4 个实测（用表，不要靠眼睛）</h3>
+    <ol>
+      <li><b>DC 座极性 + 短路</b>：红表笔顶中心针，应读到电池电压（约 7.4V）；中心针与外圈之间<b>不能导通</b>。</li>
+      <li><b>5V 轨对 GND 电阻</b>：不能短路；上电后空载应是 4.95–5.05V（一路 5V 只能对 GND 测）。</li>
+      <li><b>电池放到 6.0V 再测一次 5V</b>：把电池放电到保护板动作电压（或直接用可调电源给 6V），带 1A 负载看 5V 是否还稳。<b>这一测决定电池最后那段电量能不能用</b>；如果 6V 输入时输出往下掉，电池后 20% 电量就废了，甚至频繁复位。</li>
+      <li><b>上电后量 3V3 脚</b>：U1 第 1 脚对 GND 应读 <b>3.28–3.36V</b>（5V 进、板载 LDO 出 3.3V）。<b>确认这一步再做传感器的连接</b>，否则"3V3 一片没电/或被灌了 5V"这两种情况都会一次带走好几颗器件。详见第 7 小节。</li>
+    </ol>
+
+    <h3>5. 还有两个前提要确认</h3>
+    <ul>
+      <li><b>你的 ESP32-S3 是开发板还是裸模组？</b> 开发板（DevKitC 之类）板上有 AMS1117，5V 进、3V3 出，照上面接即可。<b>如果是 ESP32-S3-WROOM 裸模组</b>，那就没有这颗 LDO —— 母板上必须自己再加一路 3.3V/1A 降压，否则芯片没有 3V3 可用。</li>
+      <li><b>DC-005 座本身的额定电流</b>：你选的是 <b>DC-005-A200（讯普，立创 C720557）</b>，规格是 <b>DC 30V / 3A</b>、弯插插件、内径 2.0 / 外径 6.4mm、板上高 11mm、长 14 × 宽 9mm、寿命 5000 次。→ <b>就是 3A 版本，输入峰值 2.6A 够用</b>，之前"只有 2A"的担心可以划掉。<br>
+      但注意它<b>内径 2.0mm</b>，只配 <b>5.5×2.1</b> 的 DC 头；如果你电池线的头是 5.5×2.5，插不进去（会松动打火）。</li>
+    </ul>
+
+    <h3>6. DC 座的 3 个脚，到底哪个接哪（最容易接错的一步）</h3>
+
+    <div class="callout warn">
+      <b>先记住一句话：3 只脚里只有 2 只该接线，第 3 只一律悬空。</b>它不是第二个负极，是<b>机械开关触点</b>。
+    </div>
+
+    <h4>标准定义（DC-005 系列通用）</h4>
+    <table>
+      <tr><th>脚号</th><th>名称</th><th>接到哪</th></tr>
+      <tr><td class="n">1</td><td><b>中心针</b>（V+）</td><td>你电池的<b>正极</b> → 保险丝 → 反接保护 → BUCK 的 <code>IN+</code></td></tr>
+      <tr><td class="n">2</td><td><b>外圈簧片</b>（GND）</td><td><b>地网络</b> → BUCK 的 <code>IN−</code>，并与整机共地</td></tr>
+      <tr><td class="n">3</td><td>开关触点（常闭）</td><td><b>悬空，不要接任何网络</b></td></tr>
+    </table>
+    <p>3 脚的机械行为：<b>不插插头时与 2 脚（GND）导通；插头一插进去就断开。</b>它的设计用途是"插入检测 / 电池与适配器自动切换"，你的场景用不到。</p>
+
+    <div class="callout warn">
+      <b>为什么 3 脚绝对不能当 GND 用：</b>DC-005 有几个厂商变体，3 脚的内部连接并不统一 —— 个别批次是<b>开关脚接中心针</b>。那种情况下你把 3 脚接到地，<b>没插插头时 V+ 就直接短到 GND</b>（插上才断开），等于短路 + 反接保护形同虚设。<br>
+      → 结论：<b>量得清才敢用，量不清就悬空。</b>悬空 100% 无风险。
+    </div>
+
+    <h4>收货后 30 秒实测（万用表通断/蜂鸣档）</h4>
+    <ol>
+      <li><b>找中心针脚</b>：表笔逐个点 3 个脚，与插座中间那根金属圆针导通的就是 <b>1 脚 = V+</b>。</li>
+      <li><b>找外圈脚</b>：剩下两脚里，与插座外面那圈金属簧片导通的是 <b>2 脚 = GND</b>。</li>
+      <li><b>验证第 3 脚</b>：不插插头时它应与 2 脚（GND）导通；<b>插上插头后应断开</b>。<br>
+        如果插不插都一样（一直导通），说明你这批的 3 脚是"备用负极脚" → 那就<b>可以放心也接到 GND</b>（多一路并联，没坏处，还能分流）。<br>
+        如果插不插都一样（一直不导通），是"常开型" → 悬空。</li>
+      <li><b>顺手验证你电池线的极性</b>：把电池线的 DC 头拿在手上，红表笔探<b>头子中心孔</b>、黑表笔碰<b>头子外圈</b>，应读到 +7.4V。绝大多数是"中心正"，但<b>必须实测</b> —— 这条弄反，后面全反。</li>
+    </ol>
+
+    <h4>接到 BUCK 的完整走线顺序</h4>
+    <p>在 PCB 上这是一段<b>走线</b>，不是飞线。顺序不要随意调：</p>
+    <p style="font-family:ui-monospace,Consolas,monospace;background:#f6f8fa;padding:10px 12px;border-radius:6px">
+      DC1 脚1 (V+) → F1 保险丝 3A → Q1 P-MOS 反接保护 → U4 INA219 分流（VIN+ → VIN−）→ C1 220µF/16V ∥ 100nF → <b>U3 的 <code>IN+</code>（两个焊盘都要连）</b><br>
+      DC1 脚2 (GND) → 地网络 → <b>U3 的 <code>IN−</code>（两个焊盘都要连）</b>
+    </p>
+    <p><b>P-MOS 反接保护怎么接（AO3401A / SOT-23）</b>：漏极 <b>D</b> 接<b>输入侧</b>（DC 座来的 +），源极 <b>S</b> 接<b>负载侧</b>（去 U3 的 +），栅极 <b>G</b> 经 10kΩ 电阻接 <b>GND</b>。正常极性时 Vgs ≈ −7.4V 完全导通（压降仅几十 mV）；插反时体二极管反偏截止，整条链被切断。<br>
+    <span style="color:#666">你这里最高 8.4V，在 AO3401A 的 ±12V Vgs 范围内，栅极稳压管可以省；若以后换 12V 以上电源再补一只。</span></p>
+    <p><b>顺序的理由</b>：保险丝最靠外 → 短路先断它；P-MOS 第二 → 反接只伤到座子和保险丝；INA219 放在 P-MOS 之后 → 被保护住，而且 0.05Ω 在 2.6A 上只掉 0.13V，不影响测量。</p>
+
+    <div class="callout">
+      <b>注意 DC1 与 H1 在你原理图里是同一个网络</b>（都挂在原来那条 <code>+5V</code> 上）。也就是说电池既能从 DC 座进、也能从 H1（LAIL-PZ2.54-3P，丝印"电池转接口"）进 —— 两个入口<b>汇到同一个"电池 +"节点</b>，再一起走上面那条保护链进 U3。<br>
+      所以：<b>①</b> 两个入口各自都要有丝印或标签写清极性，不能靠推理；<b>②</b> H1 是 3 针，先确认第 3 根线是什么（温度 NTC？还是空脚？）—— <b>如果是 NTC，绝对不能当地接到 GND</b>，会直接把温度采样短路。
+    </div>
+
+    <h4>DC 座有"两个 GND"怎么办（3 只脚里 1 个 V+、2 个 GND 的版本）</h4>
+    <p>你的座子符号上出现 1 个 V+、2 个 GND，说明你这批的规格是<b>中心脚 = 正、两侧小脚 = 负</b>的那一版（同一片外圈簧片引出两个焊脚，目的是<b>加强机械强度 + 分摊电流</b>，不是两个独立的地）。</p>
+    <div class="callout ok">
+      <b>做法：两个 GND 脚都接到同一个 GND 网络，就完事了。</b>它们在你板子上<b>本来就是同一个网络</b>（全板只有一个 GND），不需要"一个接一处"。
+    </div>
+    <p><b>但先花 10 秒验一下</b>（万用表通断档）：两个 GND 脚之间<b>插不插插头都导通</b> → 确认是同节点，照上面接；若<b>插上插头后断开</b> → 那第 3 脚其实是开关脚，<b>悬空</b>即可（接到 GND 也无害，但没必要）。</p>
+    <p><b>PCB 上的三个要求</b>：</p>
+    <ul>
+      <li>两个 GND 焊盘<b>都要有铜、都在 GND 网络上</b>。不要只连一个、让另一个空着 —— 看着一样，实际接触电阻翻倍、还容易被 DRC 漏掉。</li>
+      <li>两个焊盘之间用<b>一段 ≥40mil 的走线或铺铜短接</b>（别指望"内部连通"就不画铜）。</li>
+      <li>V+ 和 GND 这两条并排走，<b>间距不要拉大</b> —— 紧贴走能互相抵消磁场，环路面积小，对 INA219 采样和 4G 都更干净。</li>
+    </ul>
+
+    <h4>本次核对结果（2026-10-10 两张原理图截图）</h4>
+
+    <div class="callout ok">
+      <b>问：DC 座的两个 GND 是不是都直接接到降压模块的"输入负极"就行？</b><br>
+      <b>答：是，而且严格说不存在"分别接到模块输入负极"这件事 —— 全板只有一个 GND 网络。</b>你现在的画法（DC 座的两个 GND 脚各自接一个 GND 符号，模块的输入负极也接 GND 符号）<b>本来就是同一个点</b>，不需要再从 DC 座拉一根线连到模块上。<b>用 GND 符号而不是长导线，正是正确做法。</b>
+    </div>
+
+    <table>
+      <tr><th>截图</th><th>读到的内容</th><th>判定</th></tr>
+      <tr><td>DC1（DC-005-A200）</td><td>脚 1 → 网络标签 <code>VBAT7V</code>；脚 2 → GND 符号；脚 3 → GND 符号（旋转 90°）</td><td class="t-ok">✅ 两个 GND 都进 GND 网络</td></tr>
+      <tr><td>U3（DC5v 降压模块）</td><td>左列自上而下 <b>4、3 = GND</b>，<b>2、1 = <code>VBAT7V</code></b>；右列自上而下 <b>8、7 = GND</b>，<b>6、5 = <code>+5V</code></b></td><td class="t-ok">✅ 与 PCB 编号完全对应</td></tr>
+    </table>
+    <p><b>U3 这一版编号是对的</b>：PCB 封装里 1、2 = 输入+，3、4 = 输入−，5、6 = 输出+，7、8 = 输出−，和符号现在这四组对得上 —— 也就是说 <code>VBAT7V</code> 落在<b>输入+</b>、<code>+5V</code> 落在<b>输出+</b>，不会再整排颠倒。另外 DC1 用的名字和 U3 用的名字已经统一成同一个 <code>VBAT7V</code>，<b>这一点也做对了</b>（名字叫什么无所谓，全板一致就行）。</p>
+
+    <div class="callout warn">
+      <b>唯一还没闭环的：DC-005 的脚 3 到底是不是"负极"。</b>你现在把脚 3 接地了，这个画法能不能成立，完全取决于你这批座子的脚 3 是什么。上电前务必量（万用表通断档）：<br>
+      ① <b>脚 1（中心针）与脚 3 之间不能导通</b> —— <b>一旦导通，脚 3 绝对不能接地</b>（那等于把电池正极直接短到 GND，插不插插头都是短路）；<br>
+      ② 不插插头时脚 2–脚 3 导通、插上插头后断开 → 说明脚 3 是机械开关脚，<b>接 GND 无害</b>（插上后地由脚 2 承担）；<br>
+      ③ 插不插都导通 → 脚 3 是"并联负极脚"，接 GND 完全没问题，还能帮着分流。
+    </div>
+
+    <h4>两处收尾建议（不影响电气，但更干净）</h4>
+    <ul>
+      <li><b>DC1 脚 1 那根短线上有一个灰色小圆点</b>（EDA 给的"线头没接到别的对象"提示）。因为线上已有 <code>VBAT7V</code> 标签，<b>网络名是有效的、不影响电气</b>；但更简洁的做法是<b>把这根短线删掉，把网络标签直接贴在脚 1 的引脚末端</b>，少一个悬空线头。顺便确认一下标签是<b>吸附在导线上</b>的（拖动线时标签要跟着动，否则等于没命名）。</li>
+      <li><b>U3 引脚 2 的 <code>VBAT7V</code> 标签左下角还残留一个孤立的蓝色 <code>+</code></b> —— 多半是早先放的 <code>+5V</code> 电源符号（或极性标记）没删干净。点它看属性：如果它是个<b>电源符号</b>（有自己的网络名），<b>必须删掉</b> —— 同一根线上有两个不同名的对象会 ERC 报错，还可能生成一个你从没打过的网络名（这正是"导入 PCB 后出现两个看不懂的标识"最可能的来源）。如果它只是你自己放的一个文本标记，那忽略即可。</li>
+    </ul>
+
+    <h4>地不等于"接到 ESP32 的 GND 脚上"</h4>
+    <div class="callout warn">
+      <b>别把 DC 座的 GND 拉一根线绕到 ESP32 的 GND 排针上。</b>电气上它们是同一个网络没错，但物理上"绕远路 + 细线"是错的。
+    </div>
+    <p><b>原因：电流不会按你想的方向走。</b>电池的回路电流（平均 0.75A、峰值 2.6A）是从 <b>DC 座 GND → 降压模块的 <code>IN−</code></b> 返回电源的，它<b>根本不经过 ESP32 的 GND 脚</b>。你要是把这条路径画成"DC 座 → ESP32 GND 排针 → 再回头到模块 IN−"，等于让 2.6A 穿一整块板的细线（开发板排针通常只有 0.5–1mm 宽），结果是压降、发热、4G 发射时地电位跳动 → 复位。</p>
+    <p><b>正确画法</b>：</p>
+    <ul>
+      <li><b>DC 座 GND → 就近、粗线（≥60mil 或铺铜）→ 降压模块的 <code>IN−</code></b>。这是功率回路，越短越粗越好。</li>
+      <li><b>ESP32 的 GND 脚不用专门接线去"接"谁</b> —— 通过 GND 网络/地平面自动连通。<b>全板只有一个 GND 网络</b>，"接到哪个 GND 脚"这个说法本身就不存在。</li>
+      <li>整块板推荐<b>底层整片铺地</b>（GND Plane），所有 GND 用短过孔就近落到底层，而不是拉一堆长细线连来连去。</li>
+      <li>功率地（4G、降压模块、INA219 分流）与模拟地（MAX30102）在布局上分开，<b>让大电流回路不要从 MAX30102 和 I²C 下方穿过</b>，最后在电源入口附近汇成一点。</li>
+    </ul>
+
+    <h4>画 PCB 时和 DC 座有关的 5 件事</h4>
+    <ul>
+      <li><b>别手画封装</b>：DC-005-A200 是立创商城的在售料（C720557），在元件库搜型号 <b>直接放置</b>，符号 + 封装 + 3D 都是官方的，比手画准。</li>
+      <li><b>靠板边、口朝外</b>：它是<b>弯插</b>（引脚在板内、插座口朝板边）。板边到插座口要留出插头本身约 9.5mm + 手指空间，并且壳体上要开这个口。</li>
+      <li><b>高度冲突</b>：DC 座板上高 <b>11mm</b>，模块 + 排母 ≈ 12.5mm —— 两者挨在一起会打架，布局时把它们分开，也别让 DC 座挡住屏或按键。</li>
+      <li><b>走线宽度</b>：V+ 与 GND 这段都 <b>≥60mil</b>（1oz 铜），焊盘加大加厚；两个并联焊盘<b>必须都连到同一网络</b>（走线短接），不能只连一个。</li>
+      <li><b>丝印</b>：在座子旁用大字写 <code>7.4V IN</code>，正极画实心三角 + 标 <code>+</code>。DC 头是可以内外反的，插错一次后面全烧，丝印是最便宜的保险。</li>
+    </ul>
+
+    <div class="callout ok">
+      <b>一句话总结这一节</b>：DC1 的<b>中心针（1 脚）走"保险丝 → P-MOS → INA219 → 输入电容"到 U3 的 <code>IN+</code></b>；<b>外圈（2 脚）直接到地、同时接 U3 的 <code>IN−</code></b>；<b>第 3 脚悬空</b>。两个端子的两个焊盘都要连。
+    </div>
+
+    <h3>7. 5V 送进去以后，开发板的 3V3 脚是不是也有电？</h3>
+    <div class="callout ok">
+      <b>是，有电，而且是 3.3V。</b>开发板 5V 脚和 3V3 脚之间串着一颗<b>板载 LDO 稳压器</b>（ESP32-S3-DevKitC 这类板子上一般是 AMS1117-3.3 或同等级）。所以你只要给 <b>5V 脚</b>送 5V，<b>3V3 脚就自动输出 3.3V</b> —— 传感器那一片的 <code>VCC</code> 直接从开发板的 3V3 脚取，不需要再找别的电源。
+    </div>
+    <p><b>链路是这样的</b>（单向，不能反过来）：</p>
+    <table>
+      <tr><th>节点</th><th>电压</th><th>谁在这里取电</th></tr>
+      <tr><td>U3 降压模块 <code>OUT+</code></td><td class="n">5.0V</td><td>—（源头）</td></tr>
+      <tr><td>U1 第 21 脚（5V / VIN）</td><td class="n">5.0V</td><td>4G 底板、MAX98357 功放、屏背光</td></tr>
+      <tr><td>U1 第 1 / 2 脚（3V3）</td><td class="n">3.3V</td><td>INMP441、MAX30102、GY-271、触摸屏逻辑</td></tr>
+    </table>
+
+    <div class="callout warn">
+      <b>三条不能踩的：</b>
+      <ul>
+        <li><b>3V3 脚是"输出"，不是"输入"。</b>它是 LDO 的输出端，往这里灌 5V 会直接烧掉 LDO 和 ESP32-S3 芯片。5V 只能进第 21 脚。</li>
+        <li><b>不要再从外面并一路 3.3V 进来。</b>如果某个模块自带 LDO 也能吐 3.3V，别把它的输出和开发板的 3V3 脚连在一起 —— 两个源会互相灌，轻则读数乱、重则烧其中一个。全板只保留开发板这一路 3V3 作为唯一来源。</li>
+        <li><b>3V3 侧的电流是有上限的。</b>板载 LDO 标称 800mA～1A，但那是理想散热条件下；实际封装没散热片，压差 5.0−3.3=1.7V，<b>每 100mA 就要烧掉 0.17W 的热</b>，到 400mA 以上就开始烫手、LDO 会自己降流或热关断。你这块板的 3V3 负载（几颗传感器 + 屏逻辑）大约 60～150mA，<b>完全够用</b>；但屏的<b>背光</b>和 4G 千万别挂到 3V3 上，那是几百 mA 级的负载，必须走 5V。</li>
+      </ul>
+    </div>
+
+    <h4>一个容易误判的现象：USB 插着时 3V3 也有电</h4>
+    <p>电脑 USB 的 5V 和你的 BUCK 输出是接到<b>同一个 5V 节点</b>上的，所以：</p>
+    <ul>
+      <li><b>只插 USB、电池开关关掉 —— 3V3 脚照样有 3.3V</b>，挂在 I²C 上的传感器也一样上电工作。别以为"拔了电池就是断电了"。</li>
+      <li>反过来，<b>电池开着又插 USB</b>，两路 5V 就在 5V 轨上打架（谁电压高谁灌谁）。这就是第 3 小节说的那个跳线帽要解决的问题。</li>
+    </ul>
+
+    <h4>上电后花 20 秒验证（万用表直流档）</h4>
+    <ol>
+      <li>先只接电池、不插 USB，量 U1 第 21 脚对 GND → 应读 <b>4.95～5.05V</b>。</li>
+      <li>再量 U1 第 1 脚（3V3）对 GND → 应读 <b>3.28～3.36V</b>。读到 0V 说明 LDO 没工作或板子选错了脚位；读到 5V 说明你量到的是 5V 脚，脚位认错了。</li>
+      <li>插上 USB 再量一次，数值应基本不变（±0.05V）。若 3V3 被拉低，说明有负载过重或短路。</li>
+    </ol>
+    <p><b>测完再插传感器</b> —— 先确认两个电压都对，再接那一片 3V3 的器件，可以避免"一上电就烧一排"。</p>
+
+    <h4>所以接线只要两根：5V + GND（3V3 不用从降压模块拉）</h4>
+    <div class="callout ok">
+      <b>对，降压模块的 5V 输出只需要接开发板的 5V 脚</b>（外加一根 GND），<b>不需要再拉一路 3.3V 过去</b> —— 开发板的 LDO 会自动把 5V 变成 3.3V 送到 3V3 脚。但注意：<b>3V3 脚本身还是要用的（作为输出）</b>，传感器那一片的 <code>VCC</code> 就是从这里取电。<br>
+      <b>GND 不能省</b>：只接 5V 不接 GND，等于没有回路，什么都不工作。
+    </div>
+    <table>
+      <tr><th>从降压模块出发</th><th>接到</th><th>说明</th></tr>
+      <tr><td><code>OUT+</code>（5V）</td><td>U1 第 21 脚（5V / VIN）</td><td>唯一一路 5V 入口</td></tr>
+      <tr><td><code>OUT−</code>（GND）</td><td>U1 的 22 / 23 / 24 / 44 任一 GND</td><td>必须接，就近短粗</td></tr>
+      <tr><td class="n">—（不接）</td><td>U1 第 1 / 2 脚（3V3）</td><td>它是<b>输出</b>，不是输入，别从模块拉 3.3V 过来</td></tr>
+    </table>
+
+    <h4>什么情况下"只靠开发板 LDO"就不够了（必须自己再加一路 3.3V）</h4>
+    <ul>
+      <li><b>你用裸模组（ESP32-S3-WROOM-1）而不是开发板</b> —— 裸模组<b>没有板载 LDO</b>，母板必须自己加一路 3.3V/1A 降压（推荐同步 BUCK 或低压差 LDO）。这一条要先确认清楚再画板。</li>
+      <li><b>3V3 侧总负载超过约 300～400mA</b> —— 板载 LDO 压差 1.7V、没有散热片，超了会烫手、降流、甚至热关断。屏背光、4G 这类几百 mA 的负载必须走 5V。</li>
+      <li><b>对噪声敏感（可选）</b> —— 如果 MAX30102 心率或麦克风读数被开关电源干扰，可以在 3V3 后面再串一颗低噪声 LDO 单独喂这几颗模拟器件。</li>
+    </ul>
+
+    <h3>8. 原理图里的 net 该怎么标（对照你截图里的三处）</h3>
+    <div class="callout warn">
+      <b>标法没问题（网络标签 + 电源符号都对），问题是：你现在让 <code>+5V</code> 这一个网络同时承担了「电池正极 7.4V」和「降压模块输出 5V」两个电位。</b>这两个点一旦是同一个网络，电池的 7.4V 就通过降压模块的输出端直接并到了 5V 轨上 —— 上电就是烧一片。
+    </div>
+
+    <p>这块板只需要 <b>4 个电源网络</b>（信号网另算）：</p>
+    <table>
+      <tr><th>网络名</th><th>电位</th><th>谁挂在这个网上</th></tr>
+      <tr>
+        <td class="n"><b>VBAT</b><br><span style="color:#666;font-size:12px">（新增，别叫 +5V）</span></td>
+        <td class="n">6.0 – 8.4V</td>
+        <td>DC1 中心针（脚 1）→ 保险丝 → P-MOS → INA219 → 降压模块的 <b>输入+</b></td>
+      </tr>
+      <tr>
+        <td class="n"><b>GND</b></td><td class="n">0V</td>
+        <td>DC1 外圈（脚 2）→ 降压模块 <b>输入−</b>；降压模块 <b>输出−</b>；U1 的 22 / 23 / 24 / 44</td>
+      </tr>
+      <tr>
+        <td class="n"><b>+5V</b></td><td class="n">5.0V</td>
+        <td>降压模块 <b>输出+</b>；U1 第 21 脚；4G 底板；MAX98357；屏背光</td>
+      </tr>
+      <tr>
+        <td class="n"><b>+3V3</b><br><span style="color:#666;font-size:12px">（你现在叫 VCC）</span></td>
+        <td class="n">3.3V</td>
+        <td>U1 第 1 / 2 脚（板载 LDO 输出）；INMP441、MAX30102、GY-271、触摸屏逻辑</td>
+      </tr>
+    </table>
+    <p><b>一句话判据</b>：<code>+5V</code> 只能出现在<b>降压模块的输出侧</b>。一旦它在模块的输入侧出现，就是错的。</p>
+
+    <h4>逐处更正</h4>
+    <ol>
+      <li><b>DC1（图一）脚 1</b>：现在标的是 <code>+5V</code>，<b style="color:#C0392B">改成 <code>VBAT</code></b>。电池是 7.4V（满 8.4V），不是 5V。这一处不改，它和降压模块的输出就自动连成一个网络。<br>
+        脚 2（外圈）→ GND：<span class="t-ok">对</span>。</li>
+      <li><b>DC1 脚 3</b>：你现在把它也接到 GND 了。<b style="color:#C0392B">DC-005 的第 3 脚是机械开关触点，默认应该悬空</b> —— 除非你用万用表确认过它和脚 2 恒导通（那是"备用负极脚"变体）。有些批次这个脚内部接的是中心针，一接地就等于没插插头时把 V+ 短到 GND。见第 6 小节。</li>
+      <li><b>U3（图二）</b>：你现在左列（5、6、7、8）是 <code>6→GND、7→+5V</code>，右列（1、2、3、4）是 <code>2→GND、3→+5V</code>，也就是四个端子 = GND / +5V / GND / +5V。<br>
+        <b>但模块的四个端子必然是「输入+ / 输入− / 输出+ / 输出−」，正确网络是 VBAT / GND / +5V / GND。</b>你图上<b>没有任何一个端子接电池</b>，所以接在「<b>输入+</b>」那一组上的 <code>+5V</code> 必须改成 <code>VBAT</code>。<br>
+        另外注意：<b>输入侧必须是「VBAT + GND」，绝对不是「+5V + GND」</b> —— 别把降压模块的输入接到它自己的输出上。</li>
+      <li><b>U3 每组只连了一个焊盘</b>：<b>5、8、1、4</b> 现在是悬空引脚，PCB 上对应的 4 个焊盘就会变成<b>没有网络的孤立铜环</b>。要么把同组的两个引脚都画线接到同一网络，要么在封装里让同组焊盘<b>共用同一个焊盘编号</b>（这样 EDA 自动视为同网）。</li>
+      <li><b>U3 的器件名</b>：<code>bianya</code> 是"变压器"，改成 <code>DCDC-BUCK</code> 或 <code>降压模块</code>，别人（以及三个月后的你）才看得懂。</li>
+      <li><b>U1（图三）</b>：<span class="t-ok">这处是对的</span> —— <code>VCC</code> → 第 1、2 脚（3V3），<code>+5V</code> → 第 21 脚，GND → 22 / 23 / 24 / 44。唯一建议：把 <code>VCC</code> 直接改名为 <code>+3V3</code>，避免以后误以为它是 5V。</li>
+      <li><b>还缺一段保护链</b>：DC1 脚 1 到 U3 输入+ 之间应该依次串 <b>保险丝（3A）→ P-MOS 反接保护 → INA219 分流 → 输入电容</b>。现在图上是一条直连。见第 1、2 小节。</li>
+    </ol>
+
+    <div class="callout">
+      <b>一个容易搞混的点：原理图符号画成镜像、翻转、旋转都不影响电气。</b>EDA 是<b>按「引脚编号 = 焊盘编号」连网</b>的，不看视觉位置。所以你把符号画成左列 5–8、右列 1–4 完全没问题 —— 但接线时必须<b>按编号</b>接，不能按"左边就是输入、右边就是输出"这种视觉习惯接，否则就会整排错位。
+    </div>
+
+    <h4>30 秒确认「哪一列是输入」</h4>
+    <ol>
+      <li>在 PCB 里点一下 U3 的焊盘，<b>记下编号</b>（以 PCB 里的编号为准，原理图符号的引脚编号必须和它一一对应）。</li>
+      <li>万用表蜂鸣档，在模块背面对测：<b>导通的两个焊盘 = 同一个端子</b>。四个端子分别是 {1,2} / {3,4} / {5,6} / {7,8} 里的哪一组，记下来。</li>
+      <li>看模块背面丝印：<b>输入+ / 输入− 在一侧，输出+ / 输出− 在另一侧</b>（本工程这批：左列上组 = 输入−、左列下组 = 输入+；右列上组 = 输出−、右列下组 = 输出+，但<b>以你手上实物丝印为准</b>）。</li>
+      <li>把结果填进第 9 小节那张对照表，再回原理图改网络名。</li>
+    </ol>
+
+    <h4>改网络名时必查的 4 件事</h4>
+    <ol>
+      <li><b>旧标签要删掉，不能"叠"上去。</b>同一根线上留两个不同名的网络标签，ERC 会报错；更糟的是有些工具会把它当作「这两个网络相连」——
+        那就等于把 <code>VBAT</code> 和 <code>+5V</code> 直接短接，正好是要避免的那场事故。<b>改名的正确顺序：先选中旧标签删掉，再放新标签。</b>
+        <br><span style="color:#666">自查：把图放大，看那根线上是不是有两行字重叠在一起（例如 <code>VBAT</code> 和 <code>+5V</code> 印在同一位置）。</span></li>
+      <li><b>DC1 侧要同步改。</b>DC1 脚 1 如果还叫 <code>+5V</code>，那 <code>VBAT</code> 就是个<b>孤岛</b> —— 降压模块的输入等于没接电池。
+        改完在原理图里<b>全局搜一遍 <code>+5V</code></b>，确认它<b>只出现在模块的输出侧</b>（模块输出+、U1 第 21 脚、4G、功放、背光）。多一处都是错的。</li>
+      <li><b>每个端子的 2 个引脚都要连。</b>VBAT 只连 7 不够，8 也要连；+5V 只连 3 不够，4 也要连。否则 PCB 上那 4 个焊盘是没有网络的孤立铜环。<br>
+        <span style="color:#666"><b>更省事的做法</b>：把封装里同组的两个焊盘改成<b>共用同一个编号</b>（原来的 1 / 2 都改成 1，3 / 4 都改成 2……），这样封装只剩 4 个编号，
+        原理图符号也只画 4 个引脚 —— 从根上杜绝漏接，而且排母 8 针照样插得满。</span></li>
+      <li><b>方向确认一次。</b>「左列 = 输入」这个前提必须和你 PCB 里焊盘的编号对得上。做法：PCB 里点亮 <code>U3</code> 的焊盘看编号 → 万用表在模块背面对测（导通的两个 = 同一端子）→ 对着丝印把 4 个端子（输入+ / 输入− / 输出+ / 输出−）和 4 组编号一一记下 → 回原理图<b>按编号</b>接网络。</li>
+    </ol>
+
+    <div class="callout ok">
+      <b>改完之后，模块周围的网络应该正好是这几个：</b><code>VBAT</code> ×1（输入+）、<code>GND</code> ×2（输入−、输出−）、<code>+5V</code> ×1（输出+），再加上 DC1 那边的 <code>VBAT</code> 与 <code>GND</code>。
+      <b>多一个 <code>+5V</code>、或者少一个 <code>VBAT</code>，都是错的。</b>
+    </div>
+
+    <h3>9. 三张图逐脚核对结果（2026-10-09 最新一版）</h3>
+    <p>DC1 / U3 / U1 三张图都放大逐脚核对过了。<b>逻辑全对，只剩「编号排列」这一处没验证。</b></p>
+
+    <h4>✅ DC1（DC-005-A200）</h4>
+    <table>
+      <tr><th>脚</th><th>现在接成</th><th>判定</th></tr>
+      <tr><td class="n">1</td><td>中心针 → 网络标签 <code>VBAT7V</code></td><td class="t-ok">✅ 正确</td></tr>
+      <tr><td class="n">2</td><td>外圈 → GND 符号</td><td class="t-ok">✅ 正确</td></tr>
+      <tr><td class="n">3</td><td>画了一根线向右，但<b>末端既没有网络标签、也没接到任何符号</b></td><td class="t-ok">✅ 电气上等于悬空（安全）</td></tr>
+    </table>
+    <p><b>建议把脚 3 那根多余的线删掉</b> —— 悬空本身没问题，但留一根"看着连了、其实没连"的线，容易让自己和 ERC 误判。只有在万用表确认过「脚 3 与脚 2 恒导通」（备用负极脚变体）的情况下，才可以把脚 3 也接到 GND。</p>
+
+    <h4>✅ U3（降压模块）：8 个脚全接上了，输入/输出划分正确</h4>
+    <table>
+      <tr><th>符号上的脚</th><th>现在接到</th><th>对应实物端子</th></tr>
+      <tr><td class="n">5 / 6</td><td><code>GND</code>（一个正向地符号 + 一个横放地符号，正常）</td><td>输入−</td></tr>
+      <tr><td class="n">7 / 8</td><td><code>VBAT7V</code> ← 电池输入</td><td>输入+</td></tr>
+      <tr><td class="n">1 / 2</td><td><code>GND</code></td><td>输出−</td></tr>
+      <tr><td class="n">3 / 4</td><td><code>+5V</code> → U1 第 21 脚</td><td>输出+</td></tr>
+    </table>
+    <p>「同一组的两个脚接同一网络」也做到了，PCB 上不会有 4 个孤立铜环。这两点都对。</p>
+
+    <div class="callout warn">
+      <b>⚠️ 唯一没验证、却足以推翻全部接法的一点：符号左列是 <code>5,6,7,8</code>，右列是 <code>1,2,3,4</code>。</b><br>
+      EDA 按「<b>引脚编号 = 焊盘编号</b>」连网，<b>不看视觉位置</b>。所以真正决定「VBAT 接到输入+ 还是输出−」的，是<b>PCB 封装里这几个编号排在物理上的哪一列</b>：<br>
+      · 封装里 <b>左列 = 5,6,7,8</b>（左列最下的编号是 7）→ 与符号一致，<b>你现在的接法正确</b>。<br>
+      · 封装里 <b>左列 = 1,2,3,4</b>（左列最下是 1，即第 8 小节那张表）→ <b>整排颠倒</b>：<code>VBAT</code> 会落到模块的<b>输出−</b>上、<code>+5V</code> 落到<b>输入−</b>上，上电就烧。
+    </div>
+
+    <h4>30 秒判定（二选一，任一种都够）</h4>
+    <ol>
+      <li><b>看 PCB 网络染色（最快）</b>：原理图更新到 PCB 后，在 PCB 里高亮 <code>VBAT</code> 网络，看它落在模块的哪一侧。
+        <b>必须落在丝印写着「输入+」的那两个孔上</b>；落在输出侧就是反的。</li>
+      <li><b>点焊盘看编号</b>：PCB 里点 U3「左列最下面」那个焊盘，看属性里的编号是 <b>1</b> 还是 <b>7</b>。<code>1</code> → 反了；<code>7</code> → 对的。</li>
+    </ol>
+
+    <h4>如果反了，两种改法（都不用重画板子）</h4>
+    <ul>
+      <li><b>改封装编号（推荐，原理图不动）</b>：PCB 里把左列 4 个焊盘自上而下改成 <code>5,6,7,8</code>、右列自上而下改成 <code>1,2,3,4</code>，与原理图符号完全对齐；同时把方形方向标记挪到<b>左上那个焊盘</b>。</li>
+      <li><b>改符号编号（PCB 不动）</b>：把符号左列自上而下改成 <code>4,3,2,1</code>、右列自上而下改成 <code>8,7,6,5</code>，与封装对齐。<b>注意改完接线会跟着重新匹配</b>，要再核一遍 VBAT 是否仍连在「输入+」上。</li>
+    </ul>
+
+    <h4>另外三个小提醒</h4>
+    <ul>
+      <li><b>U3 上 <code>VBAT7V</code> 旁边那个单独的「<code>+</code>」是什么？</b>鼠标点它看属性：如果它是个<b>电源符号（Power Port）</b>，它的网络名必须和 <code>VBAT7V</code> 完全一致 —— 不一致就等于又往这根线上引入了一个网络，ERC 会报错。如果只是自己放的极性标注文字，忽略即可。</li>
+      <li><b>网络名建议统一成 <code>VBAT</code></b>（叫 <code>VBAT7V</code> 也行，只要全图一致 —— 别一处 <code>VBAT</code>、一处 <code>VBAT7V</code>，那样会变成两个网络，等于输入没接电池）。</li>
+      <li><b>U1 这次只截到了下半部分</b>：<code>+5V</code> → 21 脚 ✅、<code>GND</code> → 22 脚 ✅。但<b>第 1、2 脚（3V3）没在画面里</b> —— 确认它们接的是 <code>3V3 / VCC</code>，<b>绝不能是 <code>+5V</code></b>。</li>
+    </ul>
+
+    <h3>10. PCB 编号已实测确认：封装不用动，只改符号的 8 个引脚编号</h3>
+    <p>PCB 截图给出了确凿答案 —— <b>U3 的焊盘编号是：左列自上而下 4,3,2,1；右列自上而下 8,7,6,5</b>（等于左列自下而上 1,2,3,4），与第 8 小节那张表<b>完全一致</b>。</p>
+
+    <div class="callout warn">
+      <b>于是问题定位清楚了：PCB 封装是对的，错的是原理图符号的编号排列。</b><br>
+      你的符号是「左列自上而下 5,6,7,8、右列自上而下 1,2,3,4」—— 正好与 PCB 左右对调。<br>
+      后果：<code>VBAT</code>（接在符号引脚 7、8 上）会落到 PCB 焊盘 <b>7、8 = 模块输出−</b>；<code>+5V</code> 落到 <b>3、4 = 输入−</b>。<b>整排反，上电即烧。</b>
+    </div>
+
+    <h4>最省事的改法：把符号引脚编号按 <code>n → 9−n</code> 改，接线一根都不动</h4>
+    <table>
+      <tr><th>符号上的位置</th><th>现在的编号</th><th>改成</th><th>该脚接的网络</th><th>落到 PCB 焊盘</th><th>该焊盘是</th></tr>
+      <tr><td>左列 最上</td><td class="n">5</td><td class="n"><b>4</b></td><td>GND</td><td class="n">4</td><td>输入− ✅</td></tr>
+      <tr><td>左列 第二</td><td class="n">6</td><td class="n"><b>3</b></td><td>GND</td><td class="n">3</td><td>输入− ✅</td></tr>
+      <tr><td>左列 第三</td><td class="n">7</td><td class="n"><b>2</b></td><td>VBAT</td><td class="n">2</td><td>输入+ ✅</td></tr>
+      <tr><td>左列 最下</td><td class="n">8</td><td class="n"><b>1</b></td><td>VBAT</td><td class="n">1</td><td>输入+ ✅</td></tr>
+      <tr><td>右列 最上</td><td class="n">1</td><td class="n"><b>8</b></td><td>GND</td><td class="n">8</td><td>输出− ✅</td></tr>
+      <tr><td>右列 第二</td><td class="n">2</td><td class="n"><b>7</b></td><td>GND</td><td class="n">7</td><td>输出− ✅</td></tr>
+      <tr><td>右列 第三</td><td class="n">3</td><td class="n"><b>6</b></td><td>+5V</td><td class="n">6</td><td>输出+ ✅</td></tr>
+      <tr><td>右列 最下</td><td class="n">4</td><td class="n"><b>5</b></td><td>+5V</td><td class="n">5</td><td>输出+ ✅</td></tr>
+    </table>
+    <p><b>为什么改完就全对</b>：你接线时是<b>按物理位置</b>接的（左列上两个接地、左列下两个接电池、右列下两个输出 5V），这些位置本来就是对的；错的只是"每个位置贴的编号"。把编号逐一换成 PCB 的口径，位置与编号就同时正确了。改完符号里 <b>1 号脚仍在左下角</b>，和 PCB 上做方向标记的方形焊盘也对得上。</p>
+
+    <div class="callout ok">
+      <b>改完的 10 秒自检</b>：在 PCB 里高亮 <code>VBAT</code> 网络 —— 它必须正好落在模块<b>输入+ 的那两个孔</b>（左列下面那一组）上，<code>+5V</code> 落在<b>输出+</b>（右列下面那一组）上。<br>
+      <b>⚠️ 最后一步仍然要做</b>：以上整套推导的前提是「左列 = 输入侧」，这个前提来自照片丝印。请用万用表在模块背面对测确认一次 —— <b>导通的两个孔 = 同一端子</b>，再对着背面丝印把「输入+ / 输入− / 输出+ / 输出−」四个端子与左右两列对应上。这一步 1 分钟，能挡掉一次烧板。
+    </div>
+
+    <h3>11. 导入 PCB 后，焊盘上那几个字是从哪来的（编号 vs 网络名）</h3>
+
+    <div class="callout ok">
+      <b>先说结论：你不需要、也不应该给孔"取名字"。</b>PCB 焊盘上出现的字<b>全部由软件自动生成</b>，来源只有两个 —— 所以你"从没取过这个名字"是完全正常的。
+    </div>
+
+    <table>
+      <tr><th>焊盘上的字</th><th>来源</th><th>什么时候显示</th><th>怎么改</th></tr>
+      <tr><td><b>焊盘编号</b>（1~8 这样的数字）</td><td>你画的<b>封装</b>（pad 的"编号"属性），随封装一起带过来</td><td>永远显示（除非关掉显示）</td><td>在<b>封装</b>里改 pad 的编号</td></tr>
+      <tr><td><b>网络名</b>（如 <code>VBAT</code> / <code>GND</code> / <code>+5V</code>，通常彩色）</td><td><b>原理图</b>：网络标签、电源符号的名字，更新 PCB 时自动写到焊盘上</td><td><b>只有该焊盘被赋上网络时才显示</b></td><td>在<b>原理图</b>里改标签/电源符号的名字，再"更新 PCB"</td></tr>
+    </table>
+
+    <h4>所以"只有两个孔有标识"意味着什么</h4>
+    <p>焊盘上多出来的那行彩色文字 = <b>网络名</b>。只有两个孔有 → 说明<b>只有这两个焊盘真正拿到了网络</b>，其余 6 个焊盘是"没网络的孤立焊盘"。而孤立焊盘的原因通常是：<b>封装里这 6 个 pad 的"编号"和原理图 U3 的引脚编号对不上</b>（或压根没编号）。</p>
+
+    <div class="callout warn">
+      <b>30 秒自查（在 PCB 里点焊盘，看右侧属性面板）</b><br>
+      每个焊盘属性里都有两栏：<code>编号</code> 和 <code>网络</code>。<br>
+      ① <code>编号</code>：8 个焊盘应该正好是 <b>1、2、3、4、5、6、7、8 各一次</b>。有重复、有空白、有 0 —— 就是错的。<br>
+      ② <code>网络</code>：应该是 <b>GND ×4、VBAT ×2、+5V ×2</b>。空的 = 没连上。<br>
+      ③ 顺手看一眼 U3 的 8 个引脚编号，必须和封装 8 个焊盘编号<b>一一对应</b>（见第 10 小节那条 <code>n → 9−n</code> 规律）。
+    </div>
+
+    <h4>为什么会出现"我没打过的名字"</h4>
+    <p>网络名一定是原理图上某个标签/电源符号的文字，软件不会凭空造字。但<b>同一根线上叠了两个不同的标签</b>时，结果就不可控了 —— 可能合并、可能取其中一个、也可能报"网络名冲突"。</p>
+    <p>你这次给的截图里，引脚 <b>7、8</b> 那两根线上就有这个迹象：放大 6 倍后，蓝色标签文字读作 <code>VBAT7V</code>，而它左下角还<b>单独多了一个蓝色 <code>+</code></b>。一个 <code>+</code> 单独悬在那儿，多半是早先放的 <code>+5V</code> 电源符号（或极性标记）<b>没删干净</b>。请这样处理：</p>
+    <ol>
+      <li>在原理图里<b>全局搜</b> <code>VBAT7V</code>（还有单独的 <code>+</code>）—— 看它出现在哪些线上；</li>
+      <li>把线上多余的<b>旧标签 / 旧电源符号删掉</b>，只保留<b>一个</b>；</li>
+      <li>名字统一成 <code>VBAT</code>（别一处 <code>VBAT</code> 一处 <code>VBAT7V</code> —— 那是两个网络，等于模块输入没接电池）；</li>
+      <li>回 PCB 执行一次"<b>从原理图更新 PCB</b>"，网络名会自动刷新，不需要你手动改焊盘。</li>
+    </ol>
+
+    <p><b>本板网络名清单（对照用）</b>：<code>VBAT</code>（6.0–8.4V，只出现在模块<b>输入+</b>）· <code>GND</code> · <code>+5V</code>（5V，只出现在模块<b>输出+</b>）· <code>+3V3</code>（或你现在的 <code>VCC</code>，只给传感器那一片）。</p>
+
+    <h3>12. PCB 布线核对（2026-10-10）：两个 GND 接同一负极✅，但有三处还没布通</h3>
+
+    <div class="callout ok">
+      <b>问：DC 座的两个 GND 脚都接到同一个"负极"，对吗？—— 对，可以保存。</b><br>
+      全板只有一个 <code>GND</code> 网络。你写的"接到降压模块的输入−"和"接到 ESP32 的 GND"<b>本来就是同一个点</b>，不用分别拉两根线。两个 GND 焊盘都落在 GND 上 = 正确。<br>
+      <b>唯一的风险在第 3 脚</b>，见下表。
+    </div>
+
+    <h4>保存前，DC 座第 3 脚必须实测（唯一的风险点）</h4>
+    <p>DC-005-A200 的第 3 脚各厂批次定义不同，你把它接成 GND 之前先用万用表通断档确认：</p>
+    <table>
+      <tr><th>测什么</th><th>结果 → 怎么办</th></tr>
+      <tr><td>脚 1（<b>中心针</b>）↔ 脚 3</td><td><span class="tag t-req">危险</span><b>若导通 → 脚 3 绝对不能接 GND</b>（那等于把电池正极直接短到地上）；不导通 → 继续下一条</td></tr>
+      <tr><td>脚 2 ↔ 脚 3（<b>不插</b>插头）</td><td>导通 → 脚 3 是<b>机械开关脚</b>，接 GND 无害</td></tr>
+      <tr><td>脚 2 ↔ 脚 3（<b>插上</b>插头）</td><td>断开 → 确认是开关脚；<b>仍导通 → 是并联负极脚</b>，接 GND 完全没问题，还能帮着分流</td></tr>
+    </table>
+
+    <h4>⚠️ 但这张图上有三处「还没布通」，比保存这事更要紧</h4>
+    <ol>
+      <li><b>1 号焊盘（<code>VBAT7V</code>）没有被那根红色走线连上。</b>放大后看得很清楚：红色走线只是<b>贴着 1 号焊盘旁边</b>过去，中间有明显间隙（未连接）；真正搭到焊盘上的是它右侧那根<b>绿色</b>走线。→ 点一下这根绿线，看属性里的<b>层</b>，确认它就是你打算用的那层；同时确认它和 1 号焊盘是<b>真的相接</b>，而不是差 0.1mm 的"看着碰上了"。</li>
+      <li><b>右下角 3、4 号两个圆焊盘（GND）之间只剩一根细飞线。</b>说明这两个焊盘之间的铜还没连上；4 号有红色走线连入 ✅，<b>3 号目前是空的</b>。若这两个就是降压模块的输入−（3、4 号焊盘），必须给 3 号也补上铜。</li>
+      <li><b>还有两根细飞线没消掉</b>：一根是从左上斜穿到 1 号焊盘的那条，一根从 4 号焊盘向右延伸。飞线（细淡蓝线）= 网络还没布通。</li>
+    </ol>
+
+    <div class="callout warn">
+      <b>保存前的 30 秒自检：</b>跑一次<b>设计规则检查（DRC）</b>，再打开「未布线 / 飞线」列表 —— <b>一根飞线都不该剩</b>。剩一根，打出来的板子就少一根铜。
+    </div>
+
+    <h4>另外三件事</h4>
+    <ul>
+      <li><b>红色和绿色线条在左上交叉过一次</b> —— 在层管理器里（或点线条看属性里的"层"）确认它们是<b>两个不同的层</b>。<b>同一层交叉 = 短路。</b></li>
+      <li><b>走线宽度</b>：VBAT / GND 的走线目测约 0.4–0.5mm 量级，对峰值 2.6A 偏细 —— 建议加到 <b>≥1.5mm（60mil）</b>，或干脆用铺铜承担大电流。点走线看属性里的"线宽"能读到准确值。</li>
+      <li><b>网络名统一</b>：现在叫 <code>VBAT7V</code>，只要全板一致就没问题；但建议改成 <code>VBAT</code>，别一处 <code>VBAT</code> 一处 <code>VBAT7V</code>（那是两个网络，等于模块输入没接电池）。</li>
+    </ul>
+
+    <h4>概念澄清：「走线贴着焊盘过去」不等于「连上了」</h4>
+    <p>PCB 里"连上"的判据是<b>铜与铜真的重叠（同一层且几何相交）</b>，不是"看着挨着"。要确认，最直接的就是<b>点焊盘看属性里的"网络"</b>，或者在屏幕上高亮该网络（高亮会把整条铜的路由照亮）。</p>
+  </div>
+
+  <p class="foot">本文件由小炬整理 · 与 C:\eswork\ESP32-S3 工程当前引脚定义（4G: 39/40/38、GPS: 41/42、I²C0: 18/16、I²C1: 20/21、WS2812: 47）一致</p>
+</div>
+</body>
+</html>

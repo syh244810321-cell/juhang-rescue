@@ -1,0 +1,40 @@
+{
+  "pages": [
+    { "path": "pages/login/login", "style": { "navigationBarTitleText": "登录指挥中心" } },
+    { "path": "pages/account/account", "style": { "navigationBarTitleText": "账号与安全" } },
+    { "path": "pages/home/home", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/map/map", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/incidents/incidents", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/analytics/analytics", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/action-center/action-center", "style": { "navigationBarTitleText": "行动任务" } },
+    { "path": "pages/communications/communications", "style": { "navigationBarTitleText": "协同通讯" } },
+    { "path": "pages/live-setup/live-setup", "style": { "navigationBarTitleText": "音视频会议设置" } },
+    { "path": "pages/live-room/live-room", "style": { "navigationBarTitleText": "实时音视频会议" } },
+    { "path": "pages/provision/provision", "style": { "navigationBarTitleText": "设备配网" } },
+    { "path": "pages/index/index", "style": { "navigationBarTitleText": "旧版战情" } },
+    { "path": "pages/events/events", "style": { "navigationBarTitleText": "旧版处置" } },
+    { "path": "pages/dispatch/dispatch", "style": { "navigationBarTitleText": "行动任务" } },
+    { "path": "pages/guidance/guidance", "style": { "navigationBarTitleText": "协同通讯" } },
+    { "path": "pages/config/config", "style": { "navigationBarTitleText": "配网" } },
+    { "path": "pages/camera/camera", "style": { "navigationBarTitleText": "现场影像" } },
+    { "path": "pages/devices/devices", "style": { "navigationBarTitleText": "设备管理" } }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarBackgroundColor": "#F4F6F8",
+    "backgroundColor": "#F4F6F8"
+  },
+  "tabBar": {
+    "color": "#758497",
+    "selectedColor": "#0B72B9",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/home", "text": "战情", "iconPath": "static/tabbar/home.png", "selectedIconPath": "static/tabbar/home-active.png" },
+      { "pagePath": "pages/map/map", "text": "地图", "iconPath": "static/tabbar/map.png", "selectedIconPath": "static/tabbar/map-active.png" },
+      { "pagePath": "pages/incidents/incidents", "text": "处置", "iconPath": "static/tabbar/alert.png", "selectedIconPath": "static/tabbar/alert-active.png" },
+      { "pagePath": "pages/analytics/analytics", "text": "数据", "iconPath": "static/tabbar/chart.png", "selectedIconPath": "static/tabbar/chart-active.png" },
+      { "pagePath": "pages/communications/communications", "text": "通讯", "iconPath": "static/tabbar/comm.png", "selectedIconPath": "static/tabbar/comm-active.png" }
+    ]
+  }
+}

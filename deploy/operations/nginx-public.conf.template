@@ -1,0 +1,39 @@
+# NOT ACTIVE. Replace placeholders with the approved hostname and trusted certificate paths.
+# Keep the separate loopback preview; don't overwrite another project's nginx config.
+server {
+    listen 8081 ssl;
+    server_name APPROVED_HOSTNAME;
+    ssl_certificate APPROVED_FULLCHAIN_PATH;
+    ssl_certificate_key APPROVED_PRIVATEKEY_PATH;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    access_log off;
+    client_max_body_size 6m;
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types application/javascript application/json application/geo+json text/css;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    location /rtc {
+        proxy_pass http://127.0.0.1:17880;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_buffering off;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:18081;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_buffering off;
+    }
+}

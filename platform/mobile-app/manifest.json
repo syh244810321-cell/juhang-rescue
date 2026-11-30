@@ -1,0 +1,70 @@
+{
+    "name" : "炬航移动指挥端",
+    "appid" : "__UNI__3561E94",
+    "description" : "智能救援头盔协同指挥端",
+    "versionName" : "0.3.10",
+    "versionCode" : "310",
+    "transformPx" : false,
+    "vueVersion" : "3",
+    "app-plus" : {
+        "usingComponents" : true,
+        "nvueStyleCompiler" : "uni-app",
+        "compilerVersion" : 3,
+        "splashscreen" : {
+            "alwaysShowBeforeRender" : true,
+            "waiting" : true,
+            "autoclose" : true,
+            "delay" : 0
+        },
+        "modules" : {
+            "Maps" : {}
+        },
+        "distribute" : {
+            "android" : {
+                "usesCleartextTraffic" : true,
+                "permissions" : [
+                    "<uses-permission android:name=\"android.permission.INTERNET\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>",
+                    "<uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>",
+                    "<uses-permission android:name=\"android.permission.CAMERA\"/>",
+                    "<uses-permission android:name=\"android.permission.RECORD_AUDIO\"/>",
+                    "<uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\"/>"
+                ],
+                "networkSecurityConfig" : "<network-security-config><domain-config cleartextTrafficPermitted=\"false\"><domain includeSubdomains=\"true\">47.97.71.57</domain><trust-anchors><certificates src=\"system\"/><certificates src=\"user\"/></trust-anchors></domain-config><base-config cleartextTrafficPermitted=\"true\"><trust-anchors><certificates src=\"system\"/></trust-anchors></base-config></network-security-config>"
+            },
+            "sdkConfigs" : {
+                "maps" : {
+                    "amap" : {
+                        "key_android" : "d5115a39e3526455f80bdc0b9a08de68",
+                        "key_ios" : ""
+                    }
+                }
+            },
+            "ios" : {
+                "dSYMs" : false
+            }
+        },
+        "ssl" : {
+            "untrustedca" : "accept"
+        }
+    },
+    "h5" : {
+        "sdkConfigs" : {
+            "maps" : {
+                "amap" : {
+                    "key" : "29fad7e4a31252604dde71fbd546dc5b",
+                    "securityJsCode" : "1b2d1887113695ba2998e6b828438e43"
+                }
+            }
+        }
+    },
+    "quickapp" : {},
+    "mp-weixin" : {
+        "appid" : "",
+        "setting" : {
+            "urlCheck" : false
+        }
+    },
+    "locale" : "zh-Hans"
+}

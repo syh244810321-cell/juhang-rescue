@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>产品外壳 3D 建模与打印 · 工具与流程</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:36px 20px 72px;background:#F5F6F8;color:#1F2329;
+       font:15px/1.8 "Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+  .wrap{max-width:920px;margin:0 auto}
+  h1{font-size:23px;font-weight:600;margin:0 0 8px}
+  .sub{color:#5B6472;font-size:13px;margin:0 0 26px}
+  .card{background:#fff;border:1px solid #E3E6EA;border-radius:12px;padding:20px 24px;margin-bottom:18px}
+  h2{font-size:16px;font-weight:600;margin:0 0 14px;padding-left:10px;border-left:3px solid #1A56A8}
+  h3{font-size:14px;font-weight:600;margin:18px 0 8px}
+  h4{font-size:13.5px;font-weight:600;margin:14px 0 6px;color:#1A56A8}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0;padding-left:22px}
+  li{margin:5px 0}
+  code{background:#F0F2F5;padding:1px 6px;border-radius:4px;font-family:Consolas,monospace;font-size:13px}
+  pre{background:#F7F8FA;border:1px solid #E3E6EA;border-radius:8px;padding:12px 14px;overflow-x:auto;
+      font-family:Consolas,monospace;font-size:13px;line-height:1.6}
+  .callout{border-left:4px solid #1A56A8;background:#EEF4FC;padding:14px 18px;border-radius:0 8px 8px 0;margin:14px 0}
+  .callout.warn{border-color:#C0392B;background:#FCEEEC}
+  .callout.ok{border-color:#2E7D46;background:#EDF7F0}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin:10px 0}
+  th,td{border:1px solid #E3E6EA;padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#F7F8FA;font-weight:600}
+  td.n{white-space:nowrap}
+  .tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:4px;margin-right:6px}
+  .t-req{background:#FCEEEC;color:#A32D2D}
+  .t-opt{background:#FAEEDA;color:#854F0B}
+  .t-ok{background:#EDF7F0;color:#2E7D46}
+  .mono{font-family:Consolas,monospace}
+  .foot{color:#8A929E;font-size:12px;text-align:center;margin-top:28px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>产品外壳 3D 建模与打印</h1>
+  <p class="sub">软件选型 · 已搭好的工具链 · 尺寸清单 · 打印与公差　|　工程：C:\eswork\ESP32-S3</p>
+
+  <div class="callout ok">
+    <b>推荐用 OpenSCAD，我这边已经能直接驱动它。</b><br>
+    我写好参数化模型的代码 → 一键出 <code>STL</code>（直接送打印）和预览图。你想改任何尺寸，只改文件顶部一行数字，整个外壳自动跟着变。
+  </div>
+
+  <div class="card">
+    <h2>一、软件怎么选（按「我能不能真正帮你画」排序）</h2>
+    <table>
+      <tr><th>软件</th><th>我能直接驱动吗</th><th>适合什么</th><th>代价</th></tr>
+      <tr>
+        <td><b>OpenSCAD</b><span class="tag t-ok">推荐</span></td>
+        <td><b>能。</b>本机已装好便携版，我能写代码、出 STL、出预览图</td>
+        <td>有精确尺寸的<b>功能性外壳</b>、支架、面板、治具</td>
+        <td>没有鼠标拖拽建模；造型能力弱（不适合有机曲面）</td>
+      </tr>
+      <tr>
+        <td>FreeCAD</td>
+        <td>能写脚本驱动，但本机没装；界面操作得你自己来</td>
+        <td>想「参数化 + 偶尔手动改一改」的折中方案</td>
+        <td>脚本学习成本高，GUI 上手慢</td>
+      </tr>
+      <tr>
+        <td>Blender</td>
+        <td>只能给你脚本和步骤，曲面部分得你自己捏</td>
+        <td>外观造型、渲染效果图、导出 STL</td>
+        <td><b>不是 CAD</b>，尺寸不好控制，装配孔位容易偏</td>
+      </tr>
+      <tr>
+        <td>Fusion 360 / SolidWorks</td>
+        <td><span class="tag t-req">不能</span>只能远程指导你点</td>
+        <td>工业设计、复杂曲面、要出工程图</td>
+        <td>要装大软件、要订阅；我碰不到你的模型</td>
+      </tr>
+      <tr>
+        <td>Tinkercad / Onshape</td>
+        <td><span class="tag t-req">不能</span>在线工具，需要你的账号</td>
+        <td>极简零件、教学</td>
+        <td>复杂度上不去</td>
+      </tr>
+    </table>
+    <div class="callout">
+      <b>为什么外壳适合「用代码画」而不是「用鼠标雕塑」</b>：外壳的成败全在<b>尺寸对得上</b>（板子、屏、排线、插头、螺丝孔），而这些全是数字。代码建模天然是参数化的 ——
+      屏幕宽 3mm 变了，改一个数，开窗、开孔、卡位、外壳尺寸全部同步；鼠标建模要一个个重画。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>二、已经搭好的工具链（不用你装）</h2>
+    <table>
+      <tr><th>东西</th><th>位置 / 用法</th></tr>
+      <tr><td>OpenSCAD 便携版（图形界面）</td><td class="n"><code>C:\eswork\tools\openscad-2021.01\openscad.exe</code><br>双击打开 → 拖入 <code>shell.scad</code> → <b>F5</b> 预览 / <b>F6</b> 渲染 → 文件 → 导出 → STL</td></tr>
+      <tr><td>OpenSCAD 命令行（我用的）</td><td class="n"><code>C:\eswork\tools\openscad-2021.01\openscad.com</code></td></tr>
+      <tr><td>外壳模型</td><td class="n"><code>C:\eswork\ESP32-S3\hardware\enclosure\shell.scad</code></td></tr>
+      <tr><td>公差测试件</td><td class="n"><code>C:\eswork\ESP32-S3\hardware\enclosure\test_fit.scad</code></td></tr>
+      <tr><td>已导出的打印文件</td><td class="n"><code>shell_bottom.stl</code>（底壳）· <code>shell_top.stl</code>（上盖）· <code>test_fit.stl</code></td></tr>
+    </table>
+    <h4>我用得着的两条命令（你也能在 PowerShell 里跑）</h4>
+<pre>$osc = "C:\eswork\tools\openscad-2021.01\openscad.com"
+
+# 出预览图
+&amp; $osc -o preview.png --imgsize=1600,1200 --viewall --projection=p `
+       --camera=0,0,0,58,0,22,0 --colorscheme=Tomorrow shell.scad
+
+# 出 STL（先改文件里的 part 值，再跑）
+&amp; $osc -o shell_bottom.stl shell.scad</pre>
+    <p><b>想改尺寸</b>：用记事本打开 <code>shell.scad</code>，只改文件顶部「PARAMETERS」那一段，下面的代码不用动。</p>
+  </div>
+
+  <div class="card">
+    <h2>三、要你提供的尺寸清单（有卡尺最好，量到 0.1mm）</h2>
+    <table>
+      <tr><th>#</th><th>要什么</th><th>为什么</th></tr>
+      <tr><td>1</td><td><b>主板外形长宽</b> + <b>4 个安装孔的孔心距</b></td><td>决定外壳内腔和螺丝柱位置。也可以直接从嘉立创导出板框尺寸给我</td></tr>
+      <tr><td>2</td><td><b>触摸屏</b>：可视区、外形、<b>排线方向和弯折高度</b>、总厚度</td><td>开窗大小按可视区放大 0.3~0.5mm；排线弯折高度决定内部净高</td></tr>
+      <tr><td>3</td><td><b>DC 座开孔</b>：中心针离板边距离、离底高度</td><td>DC-005 是弯插件，插头外径 5.5mm → 开孔 Ø8.2，位置必须准</td></tr>
+      <tr><td>4</td><td>所有<b>要露出来</b>的接口：USB、SIM、TF、天线的位置和朝向</td><td>每个都要在侧壁开孔；4G 天线若走 SMA 还要开 Ø6.5 圆孔</td></tr>
+      <tr><td>5</td><td><b>按键 / 指示灯</b>的位置、尺寸、行程</td><td>做成柔性按钮或硅胶帽；LED 需要导光柱或透光孔</td></tr>
+      <tr><td>6</td><td><b>电池</b>外形长宽厚（是否内置）</td><td>内置要留电池仓 + 防振泡棉空间</td></tr>
+      <tr><td>7</td><td><b>传感器窗口</b>（心率/麦克风/喇叭）</td><td>麦克风要开孔 + 内部防尘网；喇叭要出声孔阵列</td></tr>
+      <tr><td>8</td><td><b>穿戴方式</b>：挂绳孔 / 背夹 / 绑带槽 / 磁吸</td><td>决定外壳上要不要长耳朵、开槽</td></tr>
+      <tr><td>9</td><td><b>要不要防水</b>（IP54 / IP67）</td><td>要防水就得加密封槽 + 硅胶圈，或者整机灌胶，结构差别很大</td></tr>
+      <tr><td>10</td><td><b>用什么打印</b>：自己打（什么机器）还是外发</td><td>决定公差和最小壁厚；外发（嘉立创 3D 打印 / 未来工场）就按 SLA 或 MJF 给公差</td></tr>
+    </table>
+    <div class="callout">
+      <b>最快的起步方式</b>：先把第 1、2、3 条给我（主板 + 屏 + DC 座），我就能出一版「能装进去」的底壳 + 上盖，你打印出来试装，再按实际间隙微调。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>四、打印与公差（第一次打之前先看这段）</h2>
+    <h4>常规参数（FDM）</h4>
+    <table>
+      <tr><th>项</th><th>建议值</th><th>说明</th></tr>
+      <tr><td>材料</td><td class="n">PETG / ABS / ASA</td><td>穿戴在身上要耐汗、耐晒、抗冲击；PLA 脆且不耐热，只适合试装</td></tr>
+      <tr><td>壁厚</td><td class="n">2.0mm</td><td>= 5 圈 0.4 喷嘴，强度和刚性够</td></tr>
+      <tr><td>层高 / 填充</td><td class="n">0.2mm / 25~30%</td><td>网格或陀螺仪填充</td></tr>
+      <tr><td>上下壳配合间隙</td><td class="n">0.25mm</td><td>模型里已设为变量 <code>gap</code>；不好插就加到 0.3，太晃就减到 0.2</td></tr>
+      <tr><td>圆角</td><td class="n">≥ 2mm</td><td>穿戴件所有外棱都要倒圆，否则硌人</td></tr>
+      <tr><td>最小孔 / 最小壁</td><td class="n">Ø3 / 1.2mm</td><td>竖着打的孔会缩，需要补偿</td></tr>
+    </table>
+    <h4>螺丝</h4>
+    <table>
+      <tr><th>项</th><th>值</th></tr>
+      <tr><td>螺丝规格</td><td class="n">M2.5 × 8 自攻（十字沉头）</td></tr>
+      <tr><td>底壳螺丝柱</td><td class="n">外径 6.5mm，底孔 Ø2.1，深 7mm</td></tr>
+      <tr><td>上盖过孔</td><td class="n">Ø2.8，带 90° 沉头</td></tr>
+    </table>
+    <div class="callout warn">
+      <b>第一件要打的不是外壳，是公差测试件</b>：同一台机器、同一种材料、同样的参数下，孔会缩多少、间隙留多少合适，只能实测。
+      <code>test_fit.stl</code> 就是干这个的（见下节），10 分钟打完，能省掉好几轮废件。
+    </div>
+    <h4>切片软件</h4>
+    <ul>
+      <li>拓竹机器 → <b>Bambu Studio</b>；Prusa → <b>PrusaSlicer</b>；通用 → <b>OrcaSlicer</b>（都免费）。</li>
+      <li>外发打印：嘉立创 3D 打印 / 未来工场，传 STL 选材料即可，SLA 精度更高但脆。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>五、公差测试件怎么用（<code>test_fit.stl</code>）</h2>
+    <p>一块小板上带两组测试，打完拿实物配一下就知道你这台机器该用多少间隙：</p>
+    <ul>
+      <li><b>底孔一排</b> Ø1.9 / 2.0 / 2.1 / 2.2 / 2.3 / 2.4 / 2.5 —— 用 M2.5 自攻螺丝逐个拧，选<b>拧得进、不裂、能吃力</b>的那个。把结果告诉我，我把 <code>shell.scad</code> 里的 <code>boss_id</code> 改掉。</li>
+      <li><b>插槽一排</b> 宽 12.0 / 12.2 / 12.4 / 12.6 —— 用旁边那根 <b>12×12 的方条</b>逐个插，选<b>插得进又不晃</b>的那个。这个值直接决定上下壳的 <code>gap</code>。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>六、模型现在的状态</h2>
+    <ul>
+      <li><b>两件式结构</b>：底壳（带 4 个自攻螺丝柱、DC 座圆孔、USB-C 方孔）+ 上盖（带屏幕开窗、4 个沉头过孔、插入式定位唇）。</li>
+      <li>默认尺寸是<b>占位用的</b>：92 × 62 × 24mm，内腔 88 × 58 × 20mm。真实尺寸等你给。</li>
+      <li>开孔做成「上下壳共用一套切割」—— 如果某个孔正好骑在两壳的分型面上，上下壳会自动各切一半，不会出现"孔被另一半挡住"。</li>
+    </ul>
+  </div>
+
+  <p class="foot">本文件由小炬整理 · 工程 C:\eswork\ESP32-S3 · 模型 shell.scad / test_fit.scad</p>
+</div>
+</body>
+</html>

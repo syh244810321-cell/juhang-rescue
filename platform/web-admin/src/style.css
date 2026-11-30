@@ -1,0 +1,18 @@
+/* 基础 + 地图 marker 样式（其余布局样式已移入 App.vue <style>） */
+*{box-sizing:border-box}
+body{margin:0;background:#f5f8fd;color:#1d2c49;font-family:"MiSans","HarmonyOS Sans SC","Microsoft YaHei",sans-serif}
+
+/* 地图设备标点：由 renderMarkers() 的内容字符串使用，不能删 */
+.marker{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:3px solid white;color:#fff;font-weight:bold;box-shadow:0 0 0 5px rgba(0,0,0,.15)}
+.marker--online{background:#16795f}
+.marker--offline{background:#60717c}
+.marker--sos{background:#e63c4a;animation:pulse 1.2s infinite}
+.marker--vision{background:#f59e0b;animation:pulseVision 1.2s infinite}
+.event-pin{width:30px;height:30px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;color:#fff;font-size:18px;font-weight:800;line-height:1;box-shadow:0 4px 12px rgba(24,48,80,.32)}
+.event-pin--sos{background:#dc5366;animation:pulse 1.2s infinite}
+.event-pin--vision{background:#e5a037}
+.event-pin--normal{background:#4a78df}
+.event-pin--selected{outline:4px solid rgba(63,115,238,.26);transform:scale(1.14)}
+.track-playback-pin{width:28px;height:28px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#346fe5;color:#fff;font-size:13px;font-weight:800;box-shadow:0 3px 12px rgba(36,83,175,.42)}
+@keyframes pulse{50%{transform:scale(1.18);box-shadow:0 0 0 12px rgba(230,60,74,.2)}}
+@keyframes pulseVision{50%{transform:scale(1.18);box-shadow:0 0 0 12px rgba(245,158,11,.25)}}
